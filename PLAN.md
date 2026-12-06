@@ -40,7 +40,7 @@ Claude Code, Droid, OpenCode (exist), Codex (new: `~/.codex/sessions/**/*.jsonl`
 
 - Setup asks. Consent text: data stays on this computer, is never sent anywhere, only used to tell the user whether their plans fit.
 - `.state/usage.jsonl` (not in git): tokens per agent/model/day from session logs, plus brain's own jobs.
-- 5h / weekly limit %: Claude Code statusline input has `rate_limits`; capture only if verified (phase 1 check). Else estimate and say "estimate".
+- 5h / weekly limit %: verified 2026-12-06, statusline stdin JSON has `rate_limits.five_hour` / `.seven_day` (`used_percentage`, `resets_at`). Plugins cannot set statusLine, so setup (after asking) points statusLine at `brainkit statusline`: it appends a throttled snapshot to `.state/limits.jsonl`, then pipes stdin to the user's previous statusline command and prints its output. No consent = no wrapper.
 - Weekly report in the digest. The agent writing it MUST use its own judgement, not a fixed rule table. Facts it gets: plans per agent, usage per window, ingest failure counts.
   - Pro is the lowest paid Claude plan: never call it "too much". On the lowest plan, suggest what fits the situation (e.g. spend free headroom on a smarter ingest model, or trim jobs if near the limit).
   - Higher plans: may say the plan is too big or too small; across several subscriptions, say which ones are under- or over-used.
