@@ -1,0 +1,30 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "sessions",
+    "{ROOT}/out",
+    "@1794693600",
+    "@1795197600"
+   ],
+   "new": [
+    "sessions",
+    "{ROOT}/out",
+    "@1794693600",
+    "@1795197600"
+   ],
+   "stdout": "       4\n",
+   "exit": 0
+  }
+ ],
+ "mtimes": {
+  "home/.factory/sessions/-Users-memoksin-Developer-My Proj/66666666-dddd.jsonl": 1795168800,
+  "home/.claude/projects/-Users-memoksin-Developer-demo-wt-x/55555555.jsonl": 1795168800,
+  "home/.claude/projects/-Users-memoksin-Developer-demo/11111111-aaaa-bbbb-cccc-000000000001.jsonl": 1795168800,
+  "home/.claude/projects/-Users-memoksin-Developer-demo/44444444-aaaa-bbbb-cccc-000000000004.jsonl": 1795168800,
+  "home/.claude/projects/-Users-memoksin-Developer-demo/22222222-aaaa-bbbb-cccc-000000000002.jsonl": 1795168800,
+  "home/.claude/projects/-Users-memoksin-Developer-demo/33333333-aaaa-bbbb-cccc-000000000003.jsonl": 1795168800
+ },
+ "ignore": []
+}

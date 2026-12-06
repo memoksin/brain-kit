@@ -1,0 +1,3 @@
+{"type": "session_start", "title": "Droid oturumu", "cwd": "/work/my"}
+{"type": "message", "id": "d1", "timestamp": "2026-11-20T09:00:00.000Z", "message": {"role": "user", "content": [{"type": "text", "text": "droid sorusu"}]}}
+{"type": "message", "id": "d2", "timestamp": "2026-11-20T09:01:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "droid cevabı"}]}}

@@ -1,0 +1,2 @@
+- [x] [brain] 2020-01-01 Approved :: d
+- [ ] [general] 2026-11-01 Pref C :: Memo: "kısa yaz".

@@ -1,0 +1,3 @@
+```json
+{"takeaways": ["t1"], "pages": [{"slug": "src-demo-tool", "type": "source", "title": "Demo tool post", "index_line": "Post about a demo tool.", "claims": ["The post introduces [[Demo-Tool]].", "It compares it with [[old-tool]]."]}, {"slug": "demo-tool", "type": "tool", "title": "Demo tool", "index_line": "A demo tool.", "claims": ["Runs on Windows and macOS."]}, {"slug": "old-tool", "type": "tool", "title": "Old tool", "index_line": "ignored", "claims": ["Was replaced by [[demo-tool]]."]}]}
+```

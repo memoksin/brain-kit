@@ -1,0 +1,9 @@
+{"type": "assistant", "timestamp": "2026-12-05T19:35:03.000Z", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "fresh"}}]}}
+{"type": "assistant", "timestamp": "2026-10-27T19:35:03.000Z", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "a"}}]}}
+{"type": "assistant", "timestamp": "2026-10-17T19:35:03.000Z", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "a"}}]}}
+{"type": "user", "timestamp": "2026-11-16T19:35:03.000Z", "message": {"content": "<command-name>/b</command-name>"}}
+{"type": "user", "timestamp": "2026-11-01T19:35:03.000Z", "message": {"content": [{"type": "text", "text": "<command-name>/c</command-name>"}]}}
+{"type": "assistant", "timestamp": "2026-12-05T19:35:03.000Z", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "cw-crew:orchestrate"}}]}}
+{"type": "assistant", "timestamp": "2026-10-22T19:35:03.000Z", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "anthropic-skills:d"}}]}}
+{"type": "assistant", "Skill" broken
+unrelated line

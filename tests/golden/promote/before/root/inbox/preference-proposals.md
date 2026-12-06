@@ -1,0 +1,2 @@
+- [x] [brain] 2020-01-01 Approved :: d
+- [ ] [brain] 2020-01-01 Stale :: s

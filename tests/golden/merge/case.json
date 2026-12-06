@@ -1,0 +1,43 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "merge",
+    "--root",
+    "{ROOT}",
+    "--source",
+    "raw/clips/2026-11-20-demo-tool.md",
+    "patch.json"
+   ],
+   "new": [
+    "merge",
+    "--source",
+    "raw/clips/2026-11-20-demo-tool.md",
+    "patch.json"
+   ],
+   "stdout": "{\"source\": \"raw/clips/2026-11-20-demo-tool.md\", \"created\": [\"src-demo-tool\", \"demo-tool\"], \"appended\": [\"old-tool\"], \"skipped\": [], \"broken_links\": []}\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "merge",
+    "--root",
+    "{ROOT}",
+    "--source",
+    "raw/clips/2026-11-20-demo-tool.md",
+    "bad.json"
+   ],
+   "new": [
+    "merge",
+    "--source",
+    "raw/clips/2026-11-20-demo-tool.md",
+    "bad.json"
+   ],
+   "stdout": "",
+   "exit": 1
+  }
+ ],
+ "mtimes": {},
+ "ignore": []
+}

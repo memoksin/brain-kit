@@ -1,0 +1,2 @@
+{"type": "user", "uuid": "u1", "timestamp": "2026-11-20T10:00:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "Bugün çalışma planı zebra"}}
+{"type": "user", "uuid": "f1", "timestamp": "2026-11-20T11:00:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "forkonly"}}

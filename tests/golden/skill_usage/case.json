@@ -1,0 +1,33 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "skill-usage",
+    "--projects",
+    "{HOME}/.claude/projects",
+    "--skills",
+    "{HOME}/.claude/skills"
+   ],
+   "new": [
+    "skill-usage"
+   ],
+   "stdout": "**Skill kullanımı**\n- 30+ gündür kullanılmayan (arşiv adayı): 6 (g, f, e, d, a, ...)\n- 14-30 gündür kullanılmayan: 1 (b)\n",
+   "exit": 0
+  }
+ ],
+ "mtimes": {
+  "home/.claude/skills/a/SKILL.md": 1787945703,
+  "home/.claude/skills/b/SKILL.md": 1787945703,
+  "home/.claude/skills/c/SKILL.md": 1787945703,
+  "home/.claude/skills/d/SKILL.md": 1787945703,
+  "home/.claude/skills/e/SKILL.md": 1787945703,
+  "home/.claude/skills/f/SKILL.md": 1787945703,
+  "home/.claude/skills/g/SKILL.md": 1787945703,
+  "home/.claude/skills/new/SKILL.md": 1796412903,
+  "home/.claude/skills/fresh/SKILL.md": 1787945703,
+  "home/.claude/projects/x/s.jsonl": 1796499303,
+  "home/.claude/projects/x/s/subagents/a.jsonl": 1796499303
+ },
+ "ignore": []
+}

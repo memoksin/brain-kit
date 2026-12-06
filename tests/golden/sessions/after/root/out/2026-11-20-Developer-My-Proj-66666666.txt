@@ -1,0 +1,5 @@
+# Developer-My-Proj | 2026-11-20 | 66666666-dddd
+# Droid oturumu
+
+USER: droid sorusu
+AI: droid cevabı

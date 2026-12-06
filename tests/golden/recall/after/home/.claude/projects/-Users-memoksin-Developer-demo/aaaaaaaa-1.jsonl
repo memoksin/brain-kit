@@ -1,0 +1,6 @@
+{"type": "user", "uuid": "u1", "timestamp": "2026-11-20T10:00:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "Bugün çalışma planı zebra"}}
+{"type": "assistant", "uuid": "a1", "timestamp": "2026-11-20T10:01:00Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "tamam, plan hazır quokka"}, {"type": "tool_use", "name": "Read", "input": {}}]}}
+{"type": "user", "uuid": "u2", "timestamp": "2026-11-20T10:02:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "<system-reminder>zebra noise</system-reminder>"}}
+{"type": "user", "uuid": "u3", "timestamp": "2026-11-20T10:03:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "c++ and a-b notes"}}
+{"type": "user", "uuid": "u4", "timestamp": "2026-11-20T10:04:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "my key sk-AAAAAAAAAAAAAAAAAAAA and token: xxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{broken

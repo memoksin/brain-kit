@@ -1,0 +1,19 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "doctor",
+    "--root",
+    "{ROOT}"
+   ],
+   "new": [
+    "doctor"
+   ],
+   "stdout": "",
+   "exit": 0
+  }
+ ],
+ "mtimes": {},
+ "ignore": []
+}

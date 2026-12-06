@@ -1,0 +1,35 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "promote",
+    "--root",
+    "{ROOT}",
+    "report.md"
+   ],
+   "new": [
+    "promote",
+    "report.md"
+   ],
+   "stdout": "raw/notes/2026-12-06-nightly-mapc-engine.md\nraw/notes/2026-12-06-nightly-pf-3d.md\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "promote",
+    "--root",
+    "{ROOT}",
+    "report.md"
+   ],
+   "new": [
+    "promote",
+    "report.md"
+   ],
+   "stdout": "raw/notes/2026-12-06-nightly-mapc-engine-2.md\nraw/notes/2026-12-06-nightly-pf-3d-2.md\n",
+   "exit": 0
+  }
+ ],
+ "mtimes": {},
+ "ignore": []
+}

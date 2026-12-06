@@ -1,0 +1,3 @@
+- [x] [a] 2020-01-01 Done one :: d
+- [ ] [unknown] 2026-11-01 Fix no skill name :: Say which file.
+- [ ] [wiki-commit] 2026-11-01 Fix commit step :: Add a status check first. SECRETFIX

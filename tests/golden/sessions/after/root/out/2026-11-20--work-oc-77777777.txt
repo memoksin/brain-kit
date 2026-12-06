@@ -1,0 +1,5 @@
+# -work-oc | 2026-11-20 | 77777777abcd
+# OC oturumu
+
+USER: opencode sorusu
+AI: opencode cevabı

@@ -1,0 +1,1 @@
+{"type": "user", "uuid": "w1", "timestamp": "2026-11-20T10:00:00Z", "entrypoint": "cli", "cwd": "/work/demo", "message": {"role": "user", "content": "worktreeword"}}

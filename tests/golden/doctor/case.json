@@ -1,0 +1,19 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "doctor",
+    "--root",
+    "{ROOT}"
+   ],
+   "new": [
+    "doctor"
+   ],
+   "stdout": "**Sağlık**\n- Birleştirilemeyen sayfa: 1 (b)\n- Onay bekleyen skill önerisi: 1 (Fix one)\n- Onay bekleyen tercih önerisi: 1 (Prefer one)\n- Kırık link: 1 (gone)\n- Index'te olmayan sayfa: 1 (b)\n- Aynı başlıklı sayfa: 1 (a = b)\n- Yetim sayfa: 1 (c)\n- 90 günden eski sayfa: 1 (a)\n",
+   "exit": 0
+  }
+ ],
+ "mtimes": {},
+ "ignore": []
+}

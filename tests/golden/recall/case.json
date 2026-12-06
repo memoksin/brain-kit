@@ -1,0 +1,171 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "recall",
+    "--update",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "--update"
+   ],
+   "stdout": "indexed 4 files, 6 messages\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "zebra",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "zebra"
+   ],
+   "stdout": "2026-11-20 demo aaaaaaaa USER: Bugün çalişma plani zebra\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "calisma",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "calisma"
+   ],
+   "stdout": "2026-11-20 demo aaaaaaaa USER: Bugün çalişma plani zebra\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "c++",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "c++"
+   ],
+   "stdout": "2026-11-20 demo aaaaaaaa USER: c++ and a-b notes\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "REDACTED",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "REDACTED"
+   ],
+   "stdout": "2026-11-20 demo aaaaaaaa USER: my key [REDACTED] and token: [REDACTED]\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "headlessword",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "headlessword"
+   ],
+   "stdout": "sonuç yok\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "droidword",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "droidword"
+   ],
+   "stdout": "2026-11-21 x dddddddd USER: droidword\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "worktreeword",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "worktreeword"
+   ],
+   "stdout": "sonuç yok\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "zebra",
+    "-p",
+    "demo",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "zebra",
+    "-p",
+    "demo"
+   ],
+   "stdout": "2026-11-20 demo aaaaaaaa USER: Bugün çalişma plani zebra\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "zebra",
+    "-p",
+    "nope",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "zebra",
+    "-p",
+    "nope"
+   ],
+   "stdout": "sonuç yok\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "recall",
+    "forkonly",
+    "--db",
+    "{ROOT}/.state/sessions.db"
+   ],
+   "new": [
+    "recall",
+    "forkonly"
+   ],
+   "stdout": "2026-11-20 demo cccccccc USER: forkonly\n",
+   "exit": 0
+  }
+ ],
+ "mtimes": {},
+ "ignore": [
+  ".state/sessions.db*"
+ ]
+}

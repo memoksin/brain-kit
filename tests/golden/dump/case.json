@@ -1,0 +1,31 @@
+{
+ "now": "2026-12-06T21:35:03",
+ "steps": [
+  {
+   "old": [
+    "dump",
+    "--root",
+    "{ROOT}"
+   ],
+   "new": [
+    "dump"
+   ],
+   "stdout": "{ROOT}/raw/notes/2026-12-06-nightly-dump.md\n",
+   "exit": 0
+  },
+  {
+   "old": [
+    "dump",
+    "--root",
+    "{ROOT}"
+   ],
+   "new": [
+    "dump"
+   ],
+   "stdout": "",
+   "exit": 0
+  }
+ ],
+ "mtimes": {},
+ "ignore": []
+}
