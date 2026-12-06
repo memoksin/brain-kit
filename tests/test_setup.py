@@ -77,9 +77,15 @@ class Setup(unittest.TestCase):
 
     def test_search_index_created(self):
         self.setup_()
-        argv = [json.loads(l)["argv"] for l in self.qlog.read_text(encoding="utf-8").splitlines()]
+        calls = [json.loads(l) for l in self.qlog.read_text(encoding="utf-8").splitlines()]
+        argv = [c["argv"] for c in calls]
         self.assertIn(["init"], argv)
         self.assertIn(["collection", "add", "wiki", "--name", "wiki"], argv)
+        # Found by a real qmd run: the index must live in the data repo, whatever cwd setup ran from.
+        for c in calls:
+            self.assertEqual(Path(c["cwd"]).resolve(), self.folder.resolve(), c)
+            # qmd resolves relative paths against $PWD, not the process cwd.
+            self.assertEqual(Path(c["pwd"]).resolve(), self.folder.resolve(), c)
 
     def test_rerun_keeps_data_and_updates_settings(self):
         self.setup_()

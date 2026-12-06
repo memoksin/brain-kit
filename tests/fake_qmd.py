@@ -5,7 +5,7 @@ import os
 import sys
 
 with open(os.environ["FAKE_QMD_LOG"], "a", encoding="utf-8") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}) + "\n")
+    f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "pwd": os.environ.get("PWD")}) + "\n")
 if os.environ.get("FAKE_QMD_FAIL") == "1":
     print("qmd: index broken", file=sys.stderr)
     sys.exit(1)
