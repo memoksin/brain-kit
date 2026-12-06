@@ -98,18 +98,20 @@ class Setup(unittest.TestCase):
     def test_statusline_wrap_keeps_the_old_one_and_unwraps(self):
         settings = self.home / ".claude/settings.json"
         settings.parent.mkdir(parents=True)
-        settings.write_text(json.dumps({"model": "x", "statusLine": {"type": "command", "command": "sh ~/my-status.sh"}}), encoding="utf-8")
+        settings.write_text(json.dumps({"model": "x", "statusLine": {"type": "command", "command": "sh ~/my-status.sh", "padding": 0, "refreshInterval": 10}}), encoding="utf-8")
         self.setup_(statusline=True)
         s = json.loads(settings.read_text(encoding="utf-8"))
         self.assertEqual(s["model"], "x")
         self.assertIn("statusline", s["statusLine"]["command"])
+        self.assertEqual((s["statusLine"]["padding"], s["statusLine"]["refreshInterval"]), (0, 10), "other statusLine keys kept")
         self.assertEqual(json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))["statusline_prev"], "sh ~/my-status.sh")
         self.assertTrue(list(settings.parent.glob("settings.json.*bak*")), "backup kept")
         self.setup_(statusline=True)
         self.assertEqual(json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))["statusline_prev"], "sh ~/my-status.sh",
                          "a second run does not wrap the wrapper")
         self.setup_(statusline=False)
-        self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["statusLine"]["command"], "sh ~/my-status.sh")
+        self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["statusLine"],
+                         {"type": "command", "command": "sh ~/my-status.sh", "padding": 0, "refreshInterval": 10})
 
     def test_bad_answers_change_nothing(self):
         f = self.home / "answers.json"
