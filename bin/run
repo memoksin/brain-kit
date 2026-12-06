@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run the brain CLI with this machine's Python 3.10+ (python3 on macOS/Linux, python or py on Windows Git Bash).
+# Hooks call this; it never blocks a session: no Python means a note on stderr and exit 0.
+here=$(cd "$(dirname "$0")/.." && pwd)
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
+    exec "$py" "$here/brain.py" "$@"
+  fi
+done
+echo "brain-kit: Python 3.10+ not found; run /brain-kit:setup" >&2
+exit 0

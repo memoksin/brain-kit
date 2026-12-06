@@ -1,4 +1,4 @@
-"""Condense interactive Claude, Droid and OpenCode sessions for harvesting."""
+"""Condense interactive Claude, Droid, OpenCode and Codex sessions for harvesting."""
 import json
 import re
 import sqlite3
@@ -15,6 +15,7 @@ COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
 SYSTEM_INSTRUCTIONS = re.compile(r"^<system_instructions>.*</system_instructions>\s*", re.DOTALL)
 SKIP_TEXT = re.compile(r"^(<(system-reminder|local-command|command-|task-notification|!--)"
                        r"|Base directory for this skill|Caveat:)")
+CODEX_SKIP_TEXT = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions")
 SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}"
                     r"|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}"
                     r"|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|cfut_[A-Za-z0-9]{20,}")
@@ -76,7 +77,7 @@ def local_sessions(user_home, start, out):
                     unreadable(out, path)
                 continue
             if not claude or entrypoint in ("cli", "claude-desktop"):
-                yield path.parent.name, path.stem, mtime, records
+                yield project_name(path.parent.name, user_home), path.stem, mtime, records
 
 
 def opencode_sessions(user_home, start, out):
@@ -108,10 +109,75 @@ def opencode_sessions(user_home, start, out):
                     content = data.get(field) if isinstance(data, dict) else None
                     records.append({"type": "message", "id": mid, "timestamp": stamp,
                                     "message": {"role": role, "content": content}})
-                yield folder, sid[4:], updated, records
+                yield project_name(folder, user_home), sid[4:], updated, records
     except (sqlite3.Error, ValueError):
         print("sessions: opencode export failed, skipped", file=sys.stderr)
         unreadable(out, "opencode")
+
+
+def jsonl_rows(path):
+    with path.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # An active log may end with a partial line.
+            if isinstance(row, dict):
+                yield row
+
+
+def codex_rollouts(user_home, start, out=None):
+    for path in visible_files(user_home / ".codex/sessions", ".jsonl"):
+        if not path.name.startswith("rollout-"):
+            continue
+        try:
+            mtime = path.stat().st_mtime
+            if mtime < start:
+                continue
+            rows = list(jsonl_rows(path))
+        except (OSError, UnicodeError):
+            if out is not None:
+                unreadable(out, path)
+            continue
+        meta = next((row.get("payload") for row in rows if row.get("type") == "session_meta"), None)
+        if isinstance(meta, dict) and isinstance(meta.get("id"), str) and meta["id"]:
+            yield meta, mtime, rows
+
+
+def codex_messages(rows):
+    for row in rows:
+        if row.get("type") != "response_item":
+            continue
+        payload = row.get("payload")
+        if not isinstance(payload, dict) or payload.get("type") != "message":
+            continue
+        role = payload.get("role")
+        content = payload.get("content")
+        if role not in ("user", "assistant") or not isinstance(content, list):
+            continue
+        kind = "input_text" if role == "user" else "output_text"
+        parts = []
+        for part in content:
+            if not isinstance(part, dict) or part.get("type") != kind:
+                continue
+            prose = part.get("text")
+            if isinstance(prose, str) and not (role == "user" and prose.startswith(CODEX_SKIP_TEXT)):
+                parts.append({"type": "text", "text": prose})
+        yield {"type": role, "timestamp": row.get("timestamp"),
+               "id": payload.get("id") or row.get("id"),
+               "uuid": payload.get("uuid") or row.get("uuid"),
+               "message": {"content": parts}}
+
+
+def codex_sessions(user_home, start, out):
+    for meta, mtime, rows in codex_rollouts(user_home, start, out):
+        if mtime <= start or meta.get("originator") == "codex_exec" or meta.get("source") == "exec":
+            continue
+        cwd, sid = meta.get("cwd"), meta["id"]
+        if not isinstance(cwd, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+            continue
+        project = re.split(r"[/\\]", cwd.rstrip("/\\"))[-1].replace(" ", "-")
+        yield project, sid, mtime, codex_messages(rows)
 
 
 def text_parts(content):
@@ -189,12 +255,12 @@ def main(argv):
     user_home = home()
     seen = set()
     written = set()
-    for sessions in (local_sessions(user_home, start, out), opencode_sessions(user_home, start, out)):
-        for folder, sid, mtime, records in sessions:
+    for sessions in (local_sessions(user_home, start, out), opencode_sessions(user_home, start, out),
+                     codex_sessions(user_home, start, out)):
+        for project, sid, mtime, records in sessions:
             title, body = render(records, lower, upper, seen)
             if not re.search(r"^USER:", body, re.MULTILINE):
                 continue
-            project = project_name(folder, user_home)
             day = datetime.fromtimestamp(mtime).date().isoformat()
             path = out / f"{day}-{project}-{sid[:8]}.txt"
             path.write_text(mask(f"# {project} | {day} | {sid}\n# {title}\n\n{body}\n"),

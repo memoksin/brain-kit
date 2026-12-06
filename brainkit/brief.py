@@ -1,0 +1,116 @@
+"""Recall the brain's notes at interactive SessionStart."""
+import json
+import os
+import re
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import common
+from .promote import slug
+
+CITATION = re.compile(r" \((?:raw|wiki)/[^)]*\)")
+
+
+def read_lines(path):
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def print_excerpt(lines):
+    size = 0
+    for line in lines:
+        size += len(line.encode("utf-8")) + 1
+        if size > 1500:
+            break
+        print(line)
+
+
+def nightly(base, current, brain_session, name):
+    try:
+        job = json.loads((base / ".state/nightly.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return
+    last = job.get("last_success")
+    age = int((current.timestamp() - float(last or 0)) // 3600)
+    if age >= 36:
+        print(f"Brain nightly job last succeeded {age}h ago; see {base / '.state/nightly.log'}.")
+    if brain_session and last is not None:
+        when = datetime.fromtimestamp(float(last))
+        sessions = job.get("sessions", "null")
+        items = job.get("items", "null")
+        print(f"Brain digest, last nightly run {when:%Y-%m-%d %H:%M}: "
+              f"{sessions} sessions, {items} items, {job.get('ingested') or 0} notes ingested, "
+              f"{job.get('ingest_failed') or 0} failed, {job.get('unmerged') or 0} pages left unmerged, "
+              f"{len(job.get('unreadable') or [])} sources unreadable. If an ingest failed, a page is "
+              f"unmerged or a source was unreadable, tell {name} in one line.")
+
+
+def plan(base, day, name):
+    lines = read_lines(base / "inbox/plan.md")
+    selected = []
+    for date in (day, day + timedelta(days=1)):
+        heading = f"## {date}"
+        active = False
+        for line in lines:
+            if line.startswith("## "):
+                active = line == heading
+            if active and line.strip():
+                selected.append(line)
+    if selected:
+        print(f"Plan for today and tomorrow (inbox/plan.md); tell {name} in a few short lines:")
+        print("\n".join(selected))
+
+
+def repo_notes(base, project, name):
+    rules = []
+    active = False
+    for line in read_lines(base / "wiki/me.md"):
+        if line.startswith("## "):
+            active = not line.startswith(("## Projects", "## Other"))
+        elif active and line.startswith("- "):
+            rules.append(CITATION.sub("", line))
+    mention = re.compile(rf"\b{re.escape(project)}\b", re.IGNORECASE)
+    rules.sort(key=lambda line: not mention.search(line))
+    print(f"Rules {name} gave in past sessions:")
+    print_excerpt(rules or [""])
+
+    page = base / "wiki" / f"{project}.md"
+    if page.is_file():
+        lines = read_lines(page)
+        if lines[:1] == ["---"] and "---" in lines[1:]:
+            lines = lines[lines.index("---", 1) + 1:]
+        print(f"Brain notes for this repo ({page}; search more with {base / 'bin/q'} find '<question>'):")
+        print_excerpt(CITATION.sub("", line) for line in lines if not line.startswith("<!-- "))
+
+
+def main(argv):
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
+        return 0
+    try:
+        base = common.configured_root()
+        if base is None:
+            return 0
+        payload = json.load(sys.stdin.buffer)
+        cwd = Path(payload.get("cwd") or Path.cwd()).resolve()
+        brain_session = cwd.is_relative_to(base)
+        top = next((p for p in (cwd, *cwd.parents) if (p / ".git").exists()), cwd)
+        project = slug(top.name)
+        name = common.conf(base)["name"]
+        current = common.now()
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+        nightly(base, current, brain_session, name)
+        if brain_session:
+            plan(base, current.date(), name)
+        prefixes = ("- [brain] ", "- [general] ") if brain_session else (f"- [{project}] ",)
+        items = [line for line in read_lines(base / "inbox/open.md") if line.startswith(prefixes)]
+        if items:
+            print(f"Open work from past sessions (ask {name} before starting; may be stale):")
+            print("\n".join(items[-5:]))
+        if not brain_session:
+            repo_notes(base, project, name)
+    except Exception as exc:
+        print(f"brief: {exc}", file=sys.stderr)
+    return 0
