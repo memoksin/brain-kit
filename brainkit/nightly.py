@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from . import doctor, dump, ingest, llm, promote, recall, sessions, skill_usage
+from . import usage as usage_report
 from .common import conf, home, now, root, today, write_atomic
 from .gate import LOCK_STALE, last_success
 
@@ -200,6 +201,10 @@ def ingest_notes(base, state, limit):
 def run(base, state, current, args):
     stamp = int(current.timestamp())
     last = last_success(state)
+    try:
+        previous = json.loads(read(state / "nightly.json") or "{}")
+    except ValueError:
+        previous = {}
     start = int(last) - 1800 if last is not None else stamp - 7 * 86400
     directory = base / ".patches" / "nightly" / current.strftime("%Y%m%d-%H%M%S")
     # A retry with the same timestamp must not reuse a partial sweep.
@@ -255,7 +260,8 @@ def run(base, state, current, args):
             if path.is_file() and path.stem < cutoff:
                 path.unlink()
 
-    status = dict(last_success=stamp, sessions=scanned, items=items, unreadable=unreadable)
+    status = dict(last_success=stamp, sessions=scanned, items=items, unreadable=unreadable,
+                  advice_at=previous.get("advice_at"))
     write_atomic(state / "nightly.json", json.dumps(status, indent=2) + "\n")
     commit(base, f"chore: brain nightly journal {day}", "inbox", "raw/notes")
 
@@ -284,7 +290,14 @@ def run(base, state, current, args):
     if unreadable:
         append(digest, "**Okunamayan kaynak** (sessiz gün değil):\n"
                + "".join(f"- {p}\n" for p in unreadable))
-    for part in (health, usage):
+    # Weekly plan advice (opt-in analytics): the model judges the usage facts, see prompts/usage.md.
+    advice = ""
+    if settings.get("analytics") is True and stamp - (status.get("advice_at") or 0) >= 7 * 86400:
+        advice = optional(usage_report.main, "Kullanım önerisi yazılamadı", ["--advise"])
+        if advice:
+            status["advice_at"] = stamp
+            write_atomic(state / "nightly.json", json.dumps(status, indent=2) + "\n")
+    for part in (health, usage, advice):
         if part:
             append(digest, part + "\n")
     commit(base, f"chore: brain nightly ingest {day}", "wiki", "index.md", "log.md", "inbox")
