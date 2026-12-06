@@ -69,7 +69,7 @@ def repo_notes(base, project, name):
     active = False
     for line in read_lines(base / "wiki/me.md"):
         if line.startswith("## "):
-            active = not line.startswith(("## Projects", "## Other"))
+            active = not line.startswith(("## Projects", "## Other", "## Agents", "## Subscriptions"))
         elif active and line.startswith("- "):
             rules.append(CITATION.sub("", line))
     mention = re.compile(rf"\b{re.escape(project)}\b", re.IGNORECASE)
@@ -86,6 +86,17 @@ def repo_notes(base, project, name):
         print_excerpt(CITATION.sub("", line) for line in lines if not line.startswith("<!-- "))
 
 
+def refresh_kit():
+    """Plugin updates move this package; the `brain` shim finds it through the pointer's "kit"."""
+    p = common.pointer()
+    if not p.is_file():
+        return
+    data = json.loads(p.read_text(encoding="utf-8"))
+    kit = str(Path(__file__).resolve().parent.parent)
+    if data.get("kit") != kit:
+        common.write_atomic(p, json.dumps({**data, "kit": kit}, indent=2) + "\n")
+
+
 def main(argv):
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
         return 0
@@ -93,6 +104,7 @@ def main(argv):
         base = common.configured_root()
         if base is None:
             return 0
+        refresh_kit()
         payload = json.load(sys.stdin.buffer)
         cwd = Path(payload.get("cwd") or Path.cwd()).resolve()
         brain_session = cwd.is_relative_to(base)
