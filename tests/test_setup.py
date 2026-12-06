@@ -129,10 +129,17 @@ class Setup(unittest.TestCase):
         self.setup_()
         self.assertFalse((self.home / ".claude/settings.json").exists())
 
-    def test_plugin_tracks_commits(self):
-        # A fixed version string would keep users on their cached copy after a push.
+    def test_plugin_has_a_release_version(self):
+        # Users update only when this changes (Memo, 2026-12-06: releases, not every commit). tools/release.py bumps it.
         manifest = json.loads((KIT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
-        self.assertNotIn("version", manifest)
+        self.assertRegex(manifest.get("version", ""), r"^\d+\.\d+\.\d+$")
+
+    def test_release_bump(self):
+        sys.path.insert(0, str(KIT / "tools"))
+        from release import bump
+        self.assertEqual(bump("0.1.9", "patch"), "0.1.10")
+        self.assertEqual(bump("0.1.9", "minor"), "0.2.0")
+        self.assertEqual(bump("1.4.2", "major"), "2.0.0")
 
     def test_bad_answers_change_nothing(self):
         f = self.home / "answers.json"
