@@ -1,0 +1,213 @@
+"""Condense interactive Claude, Droid and OpenCode sessions for harvesting."""
+import json
+import re
+import sqlite3
+import sys
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+
+from .common import home, now, root
+
+USAGE = "usage: sessions <out-dir> [days | @epoch] [@epoch]"
+SKIP_PATH = re.compile(r"/subagents/|-wt-|private-tmp|private-var")
+HOME_PREFIX = re.compile(r"^(?:-Users-|-home-|[A-Za-z]--Users-)[^-]+-")
+COMMAND_ARGS = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
+SYSTEM_INSTRUCTIONS = re.compile(r"^<system_instructions>.*</system_instructions>\s*", re.DOTALL)
+SKIP_TEXT = re.compile(r"^(<(system-reminder|local-command|command-|task-notification|!--)"
+                       r"|Base directory for this skill|Caveat:)")
+SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gh[ousr]_[A-Za-z0-9]{20,}"
+                    r"|AIza[0-9A-Za-z_-]{30,}|xox[abp]-[A-Za-z0-9-]{10,}"
+                    r"|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|cfut_[A-Za-z0-9]{20,}")
+NAMED_SECRET = re.compile(r"""((?:key|token|secret|password)["']?\s*[:=]\s*["']?)[A-Za-z0-9_./+-]{20,}""",
+                          re.IGNORECASE)
+
+
+def encode_path(path):
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+def project_name(folder, user_home):
+    prefix = encode_path(user_home.as_posix()) + "-"
+    if folder.startswith(prefix):
+        folder = folder[len(prefix):]
+    else:
+        # A transcript may have been copied from another account or OS.
+        folder = HOME_PREFIX.sub("", folder)
+    return folder.replace(" ", "-")
+
+
+def mask(text):
+    return NAMED_SECRET.sub(r"\1[REDACTED]", SECRET.sub("[REDACTED]", text))
+
+
+def visible_files(folder, suffix):
+    for path in sorted(folder.rglob("*" + suffix)):
+        if not any(part.startswith(".") for part in path.relative_to(folder).parts) and path.is_file():
+            yield path
+
+
+def unreadable(out, source):
+    with (out / ".unreadable").open("a", encoding="utf-8", newline="\n") as f:
+        f.write(f"{source}\n")
+
+
+def local_sessions(user_home, start, out):
+    for folder, claude in ((user_home / ".claude/projects", True), (user_home / ".factory/sessions", False)):
+        for path in visible_files(folder, ".jsonl"):
+            if SKIP_PATH.search(path.as_posix()):
+                continue
+            entrypoint = None
+            try:
+                mtime = path.stat().st_mtime
+                if mtime <= start:
+                    continue
+                records = []
+                with path.open(encoding="utf-8") as f:
+                    for line in f:
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        if isinstance(row, dict):
+                            records.append(row)
+                            if entrypoint is None and row.get("type") == "user":
+                                entrypoint = row.get("entrypoint")
+            except (OSError, ValueError):
+                if not claude or entrypoint in ("cli", "claude-desktop"):
+                    unreadable(out, path)
+                continue
+            if not claude or entrypoint in ("cli", "claude-desktop"):
+                yield path.parent.name, path.stem, mtime, records
+
+
+def opencode_sessions(user_home, start, out):
+    db = user_home / ".local/share/opencode/opencode.db"
+    if not db.is_file():
+        return
+    try:
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
+            sessions = conn.execute("""
+                select id, directory, title, time_updated / 1000 from session_v2
+                where parent_id is null and time_updated >= ?
+                and directory not glob '/private/*' and directory not glob '*-wt-*'
+            """, (start * 1000,))
+            exports = sorted(
+                (encode_path(directory), sid, title, updated)
+                for sid, directory, title, updated in sessions
+                if isinstance(sid, str) and re.fullmatch(r"ses_[A-Za-z0-9]+", sid)
+            )
+            for folder, sid, title, updated in exports:
+                # Export Droid-shaped records in memory; updated is the export's mtime.
+                records = [{"type": "session_start", "title": title}]
+                for mid, role, stamp, data in conn.execute("""
+                    select id, type, strftime('%Y-%m-%dT%H:%M:%fZ', time_created / 1000.0, 'unixepoch'), data
+                    from session_message
+                    where session_id = ? and type in ('user', 'assistant') order by seq
+                """, (sid,)):
+                    data = json.loads(data) if data is not None else None
+                    field = "text" if role == "user" else "content"
+                    content = data.get(field) if isinstance(data, dict) else None
+                    records.append({"type": "message", "id": mid, "timestamp": stamp,
+                                    "message": {"role": role, "content": content}})
+                yield folder, sid[4:], updated, records
+    except (sqlite3.Error, ValueError):
+        print("sessions: opencode export failed, skipped", file=sys.stderr)
+        unreadable(out, "opencode")
+
+
+def text_parts(content):
+    if isinstance(content, str):
+        yield content
+    elif isinstance(content, (list, dict)):
+        parts = content.values() if isinstance(content, dict) else content
+        for part in parts:
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
+                yield part["text"]
+
+
+def render(records, lower, upper, seen):
+    title, lines, ids = "", [], set()
+    for row in records:
+        kind = row.get("type")
+        mid = row.get("uuid")
+        if mid is None or mid is False:
+            mid = row.get("id")
+        if isinstance(mid, str):
+            ids.add(mid)
+        if kind in ("ai-title", "session_start"):
+            label = row.get("title")
+            if label is None or label is False:
+                label = row.get("aiTitle")
+            if isinstance(label, str):
+                title = label.split("\n")[-1]
+        if (kind not in ("user", "assistant", "message")
+                or row.get("isSidechain") is True or row.get("isCompactSummary") is True):
+            continue
+        stamp = row.get("timestamp")
+        if not isinstance(stamp, str) or not lower <= stamp < upper:
+            continue
+        if (mid if isinstance(mid, str) else "") in seen:
+            continue
+        message = row.get("message")
+        if not isinstance(message, dict):
+            continue
+        role = message.get("role")
+        speaker = "USER" if (kind if role is None or role is False else role) == "user" else "AI"
+        for prose in text_parts(message.get("content")):
+            if "<command-args>" in prose:
+                match = COMMAND_ARGS.search(prose)
+                if match is None:
+                    continue
+                prose = match[1]
+            prose = SYSTEM_INSTRUCTIONS.sub("", prose)
+            if prose and not SKIP_TEXT.match(prose):
+                clipped = prose[:1500] + " …" if len(prose) > 1500 else prose
+                lines.append(f"{speaker}: {clipped}")
+    # Each file sees only IDs from earlier files, even if those files emitted no text.
+    seen.update(ids)
+    return title, "\n".join(lines).rstrip("\n")
+
+
+def main(argv):
+    if not argv or not argv[0]:
+        print(USAGE, file=sys.stderr)
+        return 1
+    current = now()
+    start_arg = (argv[1] if len(argv) > 1 else "") or "30"
+    end_arg = argv[2] if len(argv) > 2 else ""
+    try:
+        start = (int(start_arg[1:]) if start_arg.startswith("@")
+                 else int((current - timedelta(days=int(start_arg))).timestamp()))
+        end = int(end_arg.removeprefix("@")) if end_arg else int(current.timestamp()) - 1800
+        lower, upper = (datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="seconds")[:19]
+                        for t in (start, end))
+    except (ValueError, OverflowError, OSError):
+        print(USAGE, file=sys.stderr)
+        return 1
+
+    out = root() / argv[0]
+    out.mkdir(parents=True, exist_ok=True)
+    user_home = home()
+    seen = set()
+    written = set()
+    for sessions in (local_sessions(user_home, start, out), opencode_sessions(user_home, start, out)):
+        for folder, sid, mtime, records in sessions:
+            title, body = render(records, lower, upper, seen)
+            if not re.search(r"^USER:", body, re.MULTILINE):
+                continue
+            project = project_name(folder, user_home)
+            day = datetime.fromtimestamp(mtime).date().isoformat()
+            path = out / f"{day}-{project}-{sid[:8]}.txt"
+            path.write_text(mask(f"# {project} | {day} | {sid}\n# {title}\n\n{body}\n"),
+                            encoding="utf-8", newline="\n")
+            written.add(path)
+
+    files = list(visible_files(out, ".txt"))
+    for path in files:
+        if path not in written:
+            with path.open(encoding="utf-8", newline="") as f:
+                original = f.read()
+            redacted = mask(original)
+            if redacted != original:
+                path.write_text(redacted, encoding="utf-8", newline="\n")
+    print(f"{len(files):8d}")
+    return 0
