@@ -154,7 +154,7 @@ def case_recall(root, home):
     db = ["--db", "{ROOT}/.state/sessions.db"]
     q = lambda *a: dict(old=["recall", *a, *db], new=["recall", *a])
     return [q("--update"), q("zebra"), q("calisma"), q("c++"), q("REDACTED"), q("headlessword"), q("droidword"),
-            q("worktreeword"), q("zebra", "-p", "demo"), q("zebra", "-p", "nope"), q("forkonly")], {}, [".state/sessions.db*"]
+            q("worktreeword"), q("zebra", "-p", "demo"), q("zebra", "-p", "nope"), q("forkonly")], {}, ["sessions.db*"]
 
 
 def case_sessions(root, home):

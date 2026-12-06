@@ -1,5 +1,5 @@
 {
- "now": "2026-12-06T21:35:03",
+ "now": "2026-12-06T21:35:17",
  "steps": [
   {
    "old": [
@@ -166,6 +166,6 @@
  ],
  "mtimes": {},
  "ignore": [
-  ".state/sessions.db*"
+  "sessions.db*"
  ]
 }
