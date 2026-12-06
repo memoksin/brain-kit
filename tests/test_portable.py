@@ -8,8 +8,8 @@ from helpers import run, temp_root
 NOW = "2026-11-20T20:00:00"
 
 
-def user_line(uuid, text, ts="2026-11-20T09:00:00.000Z"):
-    return json.dumps({"type": "user", "uuid": uuid, "timestamp": ts, "entrypoint": "cli", "cwd": "C:\\Users\\ayse\\Developer\\demo",
+def user_line(uuid, text, ts="2026-11-20T09:00:00.000Z", cwd="C:\\Users\\ayse\\Developer\\demo"):
+    return json.dumps({"type": "user", "uuid": uuid, "timestamp": ts, "entrypoint": "cli", "cwd": cwd,
                        "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n"
 
 
@@ -23,10 +23,10 @@ class Portable(unittest.TestCase):
         (self.root / "brain.json").write_text(json.dumps({"name": "Ayşe", "language": "en"}), encoding="utf-8")
         self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "BRAIN_NOW": NOW}
 
-    def session(self, folder, sid="abcdef12-0000-0000-0000-000000000001", text="Ödev planı"):
+    def session(self, folder, sid="abcdef12-0000-0000-0000-000000000001", text="Ödev planı", cwd="C:\\Users\\ayse\\Developer\\demo"):
         p = self.home / ".claude" / "projects" / folder / f"{sid}.jsonl"
         p.parent.mkdir(parents=True)
-        p.write_text(user_line("u1", text), encoding="utf-8")
+        p.write_text(user_line("u1", text, cwd=cwd), encoding="utf-8")
         return p
 
     def test_sessions_strip_windows_home_prefix(self):
@@ -53,7 +53,8 @@ class Portable(unittest.TestCase):
         self.assertIn(" demo abcdef12 USER: ", r.stdout)
 
     def test_promote_slug_from_windows_dir(self):
-        self.session("C--Users-ayse-Developer-pf-3d", sid="ffff0001-aaaa")
+        # Windows cwd with backslashes must give the folder name on any OS.
+        self.session("C--Users-ayse-Developer-pf-3d", sid="ffff0001-aaaa", cwd="C:\\Users\\ayse\\Developer\\pf_3d")
         (self.root / "report.md").write_text(
             "DONE harvest: 1 items from 1 files\n\n### A fact\n- kind: lesson\n- source: ffff0001.txt (2026-11-20)\n"
             "- confidence: high\n- Fact.\n", encoding="utf-8")
