@@ -1,4 +1,4 @@
-"""Report unused personal Claude skills in Turkish for the digest, no LLM. Prints nothing when all is well.
+"""Report unused personal Claude skills for the digest, no LLM. Prints nothing when all is well.
 
 Usage: brain skill-usage [--all] [--projects DIR] [--skills DIR]
 """
@@ -18,6 +18,18 @@ SCAN_DAYS = 60      # only read transcripts changed within this
 SHOW = 5
 SYNCED = "anthropic-skills:"  # a personal skill can also load under its synced claude.ai name
 CMD_RE = re.compile(r"<command-name>/([^<\s]+)</command-name>")
+STRINGS = {
+    "tr": {
+        "header": "**Skill kullanımı**",
+        "old": f"{ARCHIVE_DAYS}+ gündür kullanılmayan (arşiv adayı)",
+        "warn": f"{WARN_DAYS}-{ARCHIVE_DAYS} gündür kullanılmayan",
+    },
+    "en": {
+        "header": "**Skill usage**",
+        "old": f"Unused {ARCHIVE_DAYS}+ days (archive candidates)",
+        "warn": f"Unused {WARN_DAYS}-{ARCHIVE_DAYS} days",
+    },
+}
 
 
 def parse_ts(s):
@@ -90,7 +102,8 @@ def skills_info(skills_dir, uses):
     return out
 
 
-def report(info, now):
+def report(info, now, language):
+    strings = STRINGS["tr" if language == "tr" else "en"]
     old, warn = [], []
     for name, _, last, mtime in info:
         if now - mtime < timedelta(days=NEW_DAYS):
@@ -101,12 +114,11 @@ def report(info, now):
         elif idle >= timedelta(days=WARN_DAYS):
             warn.append((idle, name))
     lines = []
-    for label, items in ((f"{ARCHIVE_DAYS}+ gündür kullanılmayan (arşiv adayı)", old),
-                         (f"{WARN_DAYS}-{ARCHIVE_DAYS} gündür kullanılmayan", warn)):
+    for label, items in ((strings["old"], old), (strings["warn"], warn)):
         names = [n for _, n in sorted(items, reverse=True)]
         if names:
             lines.append(f"- {label}: {len(names)} ({', '.join(names[:SHOW])}{', ...' if len(names) > SHOW else ''})")
-    return "\n".join(["**Skill kullanımı**"] + lines) if lines else ""
+    return "\n".join([strings["header"]] + lines) if lines else ""
 
 
 def list_all(info):
@@ -130,7 +142,7 @@ def main(argv) -> int:
     if skipped:
         print(f"skill-usage: skipped {skipped} malformed lines", file=sys.stderr)
     info = skills_info(a.skills, uses)
-    text = list_all(info) if a.all else report(info, now)
+    text = list_all(info) if a.all else report(info, now, common.conf()["language"])
     if text:
         print(text)
     return 0

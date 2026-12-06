@@ -1,4 +1,4 @@
-"""Wiki health report in Turkish for the digest, no LLM. Prints nothing when all is well.
+"""Wiki health report for the digest, no LLM. Prints nothing when all is well.
 
 Usage: brain doctor
 """
@@ -10,6 +10,30 @@ from . import common
 
 STALE_DAYS = 90
 SHOW = 5
+STRINGS = {
+    "tr": {
+        "header": "**Sağlık**",
+        "unmerged": "Birleştirilemeyen sayfa",
+        "skill": "Onay bekleyen skill önerisi",
+        "preference": "Onay bekleyen tercih önerisi",
+        "broken": "Kırık link",
+        "missing": "Index'te olmayan sayfa",
+        "dupes": "Aynı başlıklı sayfa",
+        "orphans": "Yetim sayfa",
+        "stale": f"{STALE_DAYS} günden eski sayfa",
+    },
+    "en": {
+        "header": "**Health**",
+        "unmerged": "Unmerged page",
+        "skill": "Pending skill proposal",
+        "preference": "Pending preference proposal",
+        "broken": "Broken link",
+        "missing": "Page missing from index",
+        "dupes": "Page with duplicate title",
+        "orphans": "Orphan page",
+        "stale": f"Page older than {STALE_DAYS} days",
+    },
+}
 
 
 def pending_proposals(path):
@@ -22,8 +46,8 @@ def pending_proposals(path):
     return pending
 
 
-def check(root, today):
-    owner = "-".join(common.conf(root)["name"].casefold().split())
+def check(root, today, name):
+    owner = "-".join(name.casefold().split())
     pages = {p.stem: p.read_text(encoding="utf-8") for p in (root / "wiki").glob("*.md")}
     index = (root / "index.md").read_text(encoding="utf-8") if (root / "index.md").exists() else ""
     linked, broken, titles, stale = set(), {}, {}, []
@@ -46,23 +70,26 @@ def check(root, today):
     dupes = [" = ".join(sorted(v)) for v in titles.values() if len(v) > 1]
     unmerged = [s for s, t in pages.items() if t.count("<!-- box:") >= 2]
     inbox = root / "inbox"
-    return [("Birleştirilemeyen sayfa", sorted(unmerged)),
-            ("Onay bekleyen skill önerisi", pending_proposals(inbox / "skill-proposals.md")),
-            ("Onay bekleyen tercih önerisi", pending_proposals(inbox / "preference-proposals.md")),
-            ("Kırık link", sorted(broken)), ("Index'te olmayan sayfa", sorted(missing)),
-            ("Aynı başlıklı sayfa", sorted(dupes)), ("Yetim sayfa", sorted(orphans)),
-            (f"{STALE_DAYS} günden eski sayfa", sorted(stale))]
+    return [("unmerged", sorted(unmerged)),
+            ("skill", pending_proposals(inbox / "skill-proposals.md")),
+            ("preference", pending_proposals(inbox / "preference-proposals.md")),
+            ("broken", sorted(broken)), ("missing", sorted(missing)),
+            ("dupes", sorted(dupes)), ("orphans", sorted(orphans)),
+            ("stale", sorted(stale))]
 
 
-def report(results):
-    lines = [f"- {name}: {len(items)} ({', '.join(items[:SHOW])}{', ...' if len(items) > SHOW else ''})"
-             for name, items in results if items]
-    return "\n".join(["**Sağlık**"] + lines) if lines else ""
+def report(results, strings):
+    lines = [f"- {strings[key]}: {len(items)} ({', '.join(items[:SHOW])}{', ...' if len(items) > SHOW else ''})"
+             for key, items in results if items]
+    return "\n".join([strings["header"]] + lines) if lines else ""
 
 
 def main(argv) -> int:
     argparse.ArgumentParser().parse_args(argv)
-    text = report(check(common.root(), date.fromisoformat(common.today())))
+    root = common.root()
+    conf = common.conf(root)
+    strings = STRINGS["tr" if conf["language"] == "tr" else "en"]
+    text = report(check(root, date.fromisoformat(common.today()), conf["name"]), strings)
     if text:
         print(text)
     return 0
