@@ -8,7 +8,7 @@ Port of Memo's `brain` (bash + python, macOS only) to a cross-platform Claude Co
 - Data repo = the user's `brain/` folder: `wiki/ raw/ inbox/ index.md log.md brain.conf`. No code.
 - Optional backup: private `<user>/brain` on GitHub. Setup asks.
 - One CLI: `python -m brainkit <cmd>`; each command is `brainkit/<cmd>.py` with `main(argv) -> int`. Setup installs a `brain` shim.
-- Data repo is found by `BRAIN_ROOT`, else `brain.conf` `root`, else cwd.
+- Data repo is found by `BRAIN_ROOT`, else `~/.brain-kit.json` `root` (written by setup), else cwd. Settings: `brain.json` in the data repo.
 
 ## Commands (from old bin/)
 
@@ -79,6 +79,9 @@ Claude Code, Droid, OpenCode (exist), Codex (new: `~/.codex/sessions/**/*.jsonl`
 8. Run gate: `BRAIN_NOW` + lock state → start or skip.
 
 ## Phases
+
+Status 2026-12-06: phases 1-4 done (87 tests, green on macOS + Windows CI; real Claude + qmd smoke passed). Next: 5 and 6 need Memo.
+
 
 1. Repo, README (early beta), plugin skeleton, CI, test lock, rate_limits check.
 2. Golden recording on fixtures.
