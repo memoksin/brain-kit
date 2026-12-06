@@ -89,3 +89,7 @@ Status 2026-12-06: phases 1-4 done (87 tests, green on macOS + Windows CI; real 
 4. Slash commands, hooks, setup flow.
 5. Memo's brain moves to the plugin; 3 days old vs new side by side.
 6. Windows VM rehearsal, then her machine.
+
+## Releases
+
+Users update only when `plugin.json` `version` changes (Memo, 2026-12-06: releases, not every commit). Work on main as usual; `tools/release.py patch|minor|major` runs the full suite, bumps the version, tags `vX.Y.Z` and pushes. Setup turns on marketplace auto-update, so a release reaches every user at their next session.

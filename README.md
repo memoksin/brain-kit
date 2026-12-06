@@ -20,8 +20,6 @@ The setup command asks a few questions and does the rest.
 
 ## Update
 
-```
-claude plugin update brain-kit
-```
+Setup turns on auto-update: new releases arrive at your next session. By hand: `claude plugin update brain-kit@brain-kit`.
 
 License: MIT
