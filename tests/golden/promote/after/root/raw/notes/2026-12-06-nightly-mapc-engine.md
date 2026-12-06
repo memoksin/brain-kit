@@ -1,7 +1,7 @@
 ---
 type: note
 date: 2026-12-06
-sources: [Claude Code, Droid and OpenCode sessions, harvested by bin/nightly 2026-12-06]
+sources: [Claude Code, Droid and OpenCode sessions, harvested by brain nightly 2026-12-06]
 ---
 # Nightly session harvest: mapc-engine (2026-12-06)
 

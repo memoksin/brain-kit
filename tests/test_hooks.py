@@ -75,6 +75,7 @@ class Hooks(unittest.TestCase):
         self.assertNotIn("[[demo-app]]", rules.split("Brain notes")[0], "project list is not a rule")
         self.assertIn("- Uses Python 3.12.", out)
         self.assertNotIn("<!-- box", out)
+        self.assertIn("search more with brain find", out, "point at the CLI, not a script path")
 
     # Statusline wrapper: records limits, then shows the user's own statusline.
     def statusline(self, payload, prev=True):

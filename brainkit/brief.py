@@ -82,7 +82,7 @@ def repo_notes(base, project, name):
         lines = read_lines(page)
         if lines[:1] == ["---"] and "---" in lines[1:]:
             lines = lines[lines.index("---", 1) + 1:]
-        print(f"Brain notes for this repo ({page}; search more with {base / 'bin/q'} find '<question>'):")
+        print(f"Brain notes for this repo ({page}; search more with brain find '<question>'):")
         print_excerpt(CITATION.sub("", line) for line in lines if not line.startswith("<!-- "))
 
 

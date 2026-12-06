@@ -29,7 +29,7 @@ def write_new(directory, name, text):
 
 
 def slug(name):
-    """Folder name -> wiki slug; bin/brief maps the session's repo to its page with the same rule."""
+    """Folder name -> wiki slug; brief maps the session's repo to its page with the same rule."""
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
@@ -122,7 +122,7 @@ def step_report(root, report, today):
     for project in sorted(by_project):
         out = [
             "---", "type: note", f"date: {today}",
-            f"sources: [Claude Code, Droid and OpenCode sessions, harvested by bin/nightly {today}]",
+            f"sources: [Claude Code, Droid and OpenCode sessions, harvested by brain nightly {today}]",
             "---",
             f"# Nightly session harvest: {project} ({today})", "",
             "Haiku read condensed coding-agent sessions; nobody reviewed the items. "
