@@ -67,7 +67,7 @@ def plan(base, day, name):
 def repo_notes(base, project, name):
     rules = []
     active = False
-    for line in read_lines(base / "wiki/me.md"):
+    for line in read_lines(base / "wiki" / f"{common.conf(base)['profile']}.md"):
         if line.startswith("## "):
             active = not line.startswith(("## Projects", "## Other", "## Agents", "## Subscriptions"))
         elif active and line.startswith("- "):
@@ -105,7 +105,8 @@ def main(argv):
         if base is None:
             return 0
         refresh_kit()
-        payload = json.load(sys.stdin.buffer)
+        raw = sys.stdin.buffer.read().decode("utf-8")
+        payload = json.loads(raw)
         cwd = Path(payload.get("cwd") or Path.cwd()).resolve()
         brain_session = cwd.is_relative_to(base)
         top = next((p for p in (cwd, *cwd.parents) if (p / ".git").exists()), cwd)
@@ -123,6 +124,9 @@ def main(argv):
             print("\n".join(items[-5:]))
         if not brain_session:
             repo_notes(base, project, name)
+        local = common.run_local(base, "brief", raw)
+        if local:
+            print(local)
     except Exception as exc:
         print(f"brief: {exc}", file=sys.stderr)
     return 0

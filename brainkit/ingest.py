@@ -43,7 +43,7 @@ def main(argv) -> int:
         if status not in (0, 1):
             return status
 
-        prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(conf()["name"]))
+        prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(conf()["name"])).replace("`me` page", f"`{conf()['profile']}` page")
         task = f"{prompt}\nMake the wiki patch for `{src}`. Answer with the JSON object only."
         try:
             reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model="sonnet")

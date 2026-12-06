@@ -1,10 +1,12 @@
 """Shared helpers every command uses: where the data repo is, what time it is, user settings."""
 import json
 import os
+import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 
-DEFAULTS = {"name": "the user", "language": "en"}
+DEFAULTS = {"name": "the user", "language": "en", "profile": "me"}
 
 
 def pointer():
@@ -55,3 +57,20 @@ def write_atomic(path, text):
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(text, encoding="utf-8", newline="\n")
     os.replace(tmp, path)
+
+
+def run_local(base, hook, stdin=""):
+    """Output of the user's own extension <data repo>/bin/local/<hook>.py, or "" (missing or failed: note on stderr)."""
+    script = base / "bin" / "local" / f"{hook}.py"
+    if not script.is_file():
+        return ""
+    try:
+        r = subprocess.run([sys.executable, str(script)], input=stdin, capture_output=True, encoding="utf-8",
+                           cwd=base, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"bin/local/{hook}.py: {e}", file=sys.stderr)
+        return ""
+    if r.returncode:
+        print(f"bin/local/{hook}.py: exit {r.returncode}: {r.stderr.strip()[-300:]}", file=sys.stderr)
+        return ""
+    return r.stdout.rstrip("\n")

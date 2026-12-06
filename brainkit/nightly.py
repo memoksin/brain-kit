@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import doctor, dump, ingest, llm, promote, recall, sessions, skill_usage
 from . import usage as usage_report
+from .common import run_local
 from .common import conf, home, now, root, today, write_atomic
 from .gate import LOCK_STALE, last_success
 
@@ -297,7 +298,8 @@ def run(base, state, current, args):
         if advice:
             status["advice_at"] = stamp
             write_atomic(state / "nightly.json", json.dumps(status, indent=2) + "\n")
-    for part in (health, usage, advice):
+    local = run_local(base, "nightly")
+    for part in (health, usage, advice, local):
         if part:
             append(digest, part + "\n")
     commit(base, f"chore: brain nightly ingest {day}", "wiki", "index.md", "log.md", "inbox")
