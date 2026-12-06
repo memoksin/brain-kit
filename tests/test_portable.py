@@ -31,7 +31,7 @@ class Portable(unittest.TestCase):
 
     def test_sessions_strip_windows_home_prefix(self):
         self.session("C--Users-ayse-Developer-demo")
-        r = run("sessions", str(self.root / "out"), "@1763251200", "@1763668800", root=self.root, env=self.env)
+        r = run("sessions", str(self.root / "out"), "@1794700800", "@1795194000", root=self.root, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
         files = list((self.root / "out").glob("*.txt"))
         self.assertEqual(len(files), 1, r.stdout)
@@ -42,7 +42,7 @@ class Portable(unittest.TestCase):
 
     def test_sessions_strip_linux_home_prefix(self):
         self.session("-home-ayse-proj")
-        run("sessions", str(self.root / "out"), "@1763251200", "@1763668800", root=self.root, env=self.env)
+        run("sessions", str(self.root / "out"), "@1794700800", "@1795194000", root=self.root, env=self.env)
         text = next((self.root / "out").glob("*.txt")).read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# proj | "), text)
 
@@ -84,7 +84,7 @@ class Portable(unittest.TestCase):
         sk.mkdir(parents=True)
         (sk / "SKILL.md").write_text("x", encoding="utf-8")
         import os
-        t = 1763668800 - 100 * 86400
+        t = 1795194000 - 100 * 86400
         os.utime(sk / "SKILL.md", (t, t))
         (self.home / ".claude" / "projects").mkdir(parents=True, exist_ok=True)
         r = run("skill-usage", root=self.root, env=self.env)
