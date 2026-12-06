@@ -1,0 +1,118 @@
+"""Setup (seam 6): answers JSON -> data repo, settings, profile page, pointer, shim, search index, statusline. Truth: PLAN.md."""
+import json
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from helpers import KIT, run, temp_root
+
+HERE = Path(__file__).resolve().parent
+ANSWERS = {"name": "Ayşe", "language": "tr", "folder": None,
+           "agents": [{"name": "claude-code", "plan": "pro"}, {"name": "codex", "plan": "plus"}],
+           "subscriptions": [{"name": "Todoist", "plan": "free"}, {"name": "Notion Calendar", "plan": "free"}],
+           "analytics": True, "statusline": False}
+
+
+class Setup(unittest.TestCase):
+    def setUp(self):
+        d, base = temp_root()
+        self.addCleanup(d.cleanup)
+        self.home, self.folder = base / "home", base / "home" / "brain"
+        self.home.mkdir()
+        self.qlog = base / "qmd.jsonl"
+        self.env = {"HOME": str(self.home), "USERPROFILE": str(self.home), "BRAIN_ROOT": "", "BRAIN_NOW": "2026-11-21T10:00:00",
+                    "BRAIN_QMD": str(HERE / "fake_qmd.py"), "FAKE_QMD_LOG": str(self.qlog),
+                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def setup_(self, **over):
+        a = {**ANSWERS, "folder": str(self.folder), **over}
+        f = self.home / "answers.json"
+        f.write_text(json.dumps(a), encoding="utf-8")
+        r = run("setup", "--answers", str(f), env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def test_skeleton_and_settings(self):
+        self.setup_()
+        for p in ("wiki", "raw/clips", "raw/notes", "inbox"):
+            self.assertTrue((self.folder / p).is_dir(), p)
+        self.assertTrue((self.folder / "index.md").read_text(encoding="utf-8").startswith("# Index"))
+        self.assertTrue((self.folder / "log.md").read_text(encoding="utf-8").startswith("# Log"))
+        ign = (self.folder / ".gitignore").read_text(encoding="utf-8").split()
+        for p in (".state/", ".patches/", ".qmd/"):
+            self.assertIn(p, ign)
+        conf = json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))
+        self.assertEqual((conf["name"], conf["language"], conf["analytics"]), ("Ayşe", "tr", True))
+        self.assertEqual(conf["plans"], {"claude-code": "pro", "codex": "plus"})
+
+    def test_profile_page_lists_agents_and_subscriptions(self):
+        self.setup_()
+        me = (self.folder / "wiki/me.md").read_text(encoding="utf-8")
+        self.assertTrue(me.startswith("---\ntype: person\n"), me)
+        self.assertIn("# Ayşe", me)
+        for s in ("claude-code", "pro", "codex", "plus", "Todoist", "Notion Calendar"):
+            self.assertIn(s, me)
+        self.assertIn("- [[me]]:", (self.folder / "index.md").read_text(encoding="utf-8"))
+
+    def test_pointer_and_shim(self):
+        self.setup_()
+        ptr = json.loads((self.home / ".brain-kit.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(ptr["root"]).resolve(), self.folder.resolve())
+        self.assertEqual(Path(ptr["kit"]).resolve(), KIT.resolve())
+        shim = self.home / ".local/bin" / ("brain.cmd" if os.name == "nt" else "brain")
+        self.assertTrue(shim.is_file())
+        (self.folder / "inbox/dump.md").write_text("", encoding="utf-8")
+        env = {**os.environ, **self.env}
+        env.pop("PYTHONPATH", None)
+        r = subprocess.run([str(shim), "clip", "shim", "works"], capture_output=True, text=True, env=env, cwd=str(self.home))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("shim works", (self.folder / "inbox/dump.md").read_text(encoding="utf-8"))
+
+    def test_git_repo_with_first_commit(self):
+        self.setup_()
+        log = subprocess.run(["git", "-C", str(self.folder), "log", "--oneline"], capture_output=True, text=True).stdout
+        self.assertEqual(len(log.splitlines()), 1)
+
+    def test_search_index_created(self):
+        self.setup_()
+        argv = [json.loads(l)["argv"] for l in self.qlog.read_text(encoding="utf-8").splitlines()]
+        self.assertIn(["init"], argv)
+        self.assertIn(["collection", "add", "wiki", "--name", "wiki"], argv)
+
+    def test_rerun_keeps_data_and_updates_settings(self):
+        self.setup_()
+        (self.folder / "wiki/x.md").write_text("mine\n", encoding="utf-8")
+        self.setup_(language="en", analytics=False)
+        self.assertEqual((self.folder / "wiki/x.md").read_text(encoding="utf-8"), "mine\n")
+        conf = json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))
+        self.assertEqual((conf["language"], conf["analytics"]), ("en", False))
+
+    def test_statusline_wrap_keeps_the_old_one_and_unwraps(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir(parents=True)
+        settings.write_text(json.dumps({"model": "x", "statusLine": {"type": "command", "command": "sh ~/my-status.sh"}}), encoding="utf-8")
+        self.setup_(statusline=True)
+        s = json.loads(settings.read_text(encoding="utf-8"))
+        self.assertEqual(s["model"], "x")
+        self.assertIn("statusline", s["statusLine"]["command"])
+        self.assertEqual(json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))["statusline_prev"], "sh ~/my-status.sh")
+        self.assertTrue(list(settings.parent.glob("settings.json.*bak*")), "backup kept")
+        self.setup_(statusline=True)
+        self.assertEqual(json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))["statusline_prev"], "sh ~/my-status.sh",
+                         "a second run does not wrap the wrapper")
+        self.setup_(statusline=False)
+        self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["statusLine"]["command"], "sh ~/my-status.sh")
+
+    def test_bad_answers_change_nothing(self):
+        f = self.home / "answers.json"
+        f.write_text(json.dumps({"name": "", "folder": str(self.folder)}), encoding="utf-8")
+        r = run("setup", "--answers", str(f), env=self.env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(self.folder.exists())
+        self.assertFalse((self.home / ".brain-kit.json").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
