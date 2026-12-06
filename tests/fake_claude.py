@@ -1,5 +1,6 @@
 """Stand-in for the `claude` CLI (seam 4). Records how it was called, answers like `claude -p --output-format stream-json`.
-FAKE_CLAUDE_LOG: file to append {argv, env, stdin} to. FAKE_CLAUDE_REPLY: result text. FAKE_CLAUDE_FAIL=1: error result."""
+FAKE_CLAUDE_LOG: file to append {argv, env, stdin} to. FAKE_CLAUDE_REPLY: result text. FAKE_CLAUDE_FAIL=1: error result.
+FAKE_CLAUDE_REPLIES: JSON file {substring of stdin: reply}; the first key found in stdin wins over FAKE_CLAUDE_REPLY."""
 import json
 import os
 import sys
@@ -9,10 +10,14 @@ seen = {k: v for k, v in os.environ.items() if k.startswith("CLAUDE")}
 with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "env": seen, "stdin": stdin}) + "\n")
 fail = os.environ.get("FAKE_CLAUDE_FAIL") == "1"
+reply = os.environ.get("FAKE_CLAUDE_REPLY", "ok")
+if os.environ.get("FAKE_CLAUDE_REPLIES"):
+    with open(os.environ["FAKE_CLAUDE_REPLIES"], encoding="utf-8") as f:
+        reply = next((v for k, v in json.load(f).items() if k in stdin), reply)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "s1"}))
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "thinking"}]}}))
 print(json.dumps({"type": "result", "subtype": "error_during_execution" if fail else "success", "is_error": fail,
-                  "result": "" if fail else os.environ.get("FAKE_CLAUDE_REPLY", "ok"), "session_id": "s1",
+                  "result": "" if fail else reply, "session_id": "s1",
                   "usage": {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 3000,
                             "cache_creation_input_tokens": 50}}))
 sys.exit(1 if fail else 0)
