@@ -1,0 +1,6 @@
+#!/bin/sh
+# Tests are the spec: only the lead may change them, with TESTS_UNLOCK=1.
+if [ "${TESTS_UNLOCK:-}" != 1 ] && git diff --cached --name-only | grep -q '^tests/'; then
+  echo "pre-commit: tests/ is locked. Workers must not change tests; the lead commits with TESTS_UNLOCK=1." >&2
+  exit 1
+fi

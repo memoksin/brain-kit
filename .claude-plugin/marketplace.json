@@ -1,0 +1,8 @@
+{
+  "name": "brain-kit",
+  "owner": { "name": "Mehmet Yiğit Keskin" },
+  "plugins": [
+    { "name": "brain-kit", "source": "./", "description": "Second brain for coding-agent users (early beta)" }
+  ],
+  "description": "Second brain for coding-agent users"
+}
