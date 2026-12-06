@@ -138,17 +138,19 @@ def statusline_update(path, command, enabled, config):
         raise ValueError(f"{path} must contain a JSON object")
     statusline = settings.get("statusLine")
     old = statusline.get("command") if isinstance(statusline, dict) else None
+    # Keep the user's other statusLine keys (padding, refreshInterval) when wrapping and unwrapping.
+    rest = statusline if isinstance(statusline, dict) else {}
     if enabled and old != command:
         if isinstance(old, str):
             config["statusline_prev"] = old
         else:
             config.pop("statusline_prev", None)
-        settings["statusLine"] = {"type": "command", "command": command}
+        settings["statusLine"] = {**rest, "type": "command", "command": command}
         return settings
     if not enabled and old == command:
         previous = config.get("statusline_prev")
         if isinstance(previous, str) and previous != command:
-            settings["statusLine"] = {"type": "command", "command": previous}
+            settings["statusLine"] = {**rest, "type": "command", "command": previous}
         else:
             del settings["statusLine"]
         return settings
