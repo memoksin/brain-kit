@@ -1,8 +1,14 @@
 {
   "name": "brain-kit",
-  "version": "0.1.0",
   "description": "Second brain for coding-agent users: harvests sessions into a Markdown wiki and feeds it back to agents",
-  "author": { "name": "Mehmet Yiğit Keskin" },
+  "author": {
+    "name": "Mehmet Yiğit Keskin"
+  },
   "license": "MIT",
-  "keywords": ["second-brain", "wiki", "memory", "sessions"]
+  "keywords": [
+    "second-brain",
+    "wiki",
+    "memory",
+    "sessions"
+  ]
 }

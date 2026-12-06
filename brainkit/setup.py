@@ -157,6 +157,18 @@ def statusline_update(path, command, enabled, config):
     return None
 
 
+def auto_update(path, settings):
+    """Turn on background updates for the brain-kit marketplace; third-party marketplaces start with them off."""
+    if settings is None:
+        settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    entry = (settings.get("extraKnownMarketplaces") or {}).get("brain-kit")
+    if not isinstance(entry, dict):
+        return settings or None
+    if entry.get("autoUpdate") is not True:
+        settings["extraKnownMarketplaces"]["brain-kit"] = {**entry, "autoUpdate": True}
+    return settings
+
+
 def backup_settings(path):
     if path.is_file():
         backup = path.with_name("settings.json.brain-kit.bak")
@@ -184,6 +196,7 @@ def main(argv):
         command = (f'"{shim}"' if os.name == "nt" else shlex.quote(str(shim))) + " statusline"
         settings_path = home() / ".claude/settings.json"
         settings = statusline_update(settings_path, command, answers["statusline"], config)
+        settings = auto_update(settings_path, settings)
         skeleton(folder, answers, config["profile"])
         write_json(folder / "brain.json", config)
         git_init(folder, answers["name"], config["profile"])
@@ -191,8 +204,7 @@ def main(argv):
         write_json(pointer(), {"root": str(folder), "kit": str(KIT)})
         install_shim(shim)
         if settings is not None:
-            if answers["statusline"]:
-                backup_settings(settings_path)
+            backup_settings(settings_path)
             write_json(settings_path, settings)
         print(f"Brain data and CLI configured at {folder}.")
         print("If you requested a GitHub backup, the setup agent will configure it with gh.")

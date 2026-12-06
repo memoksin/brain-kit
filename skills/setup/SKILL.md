@@ -22,4 +22,5 @@ You do the asking; a script does the rest. Be friendly and short. Never make the
    - GitHub backup: "Keep a private backup on GitHub as <user>/brain?" Yes / No.
 3. **Write** the answers to a temp JSON file: `{"name", "language", "folder", "agents": [{"name", "plan"}], "subscriptions": [{"name", "plan"}], "analytics", "statusline"}` and run `<base>/../../bin/run setup --answers <file>`. Show its summary.
 4. **GitHub backup** (if yes): `gh auth status` (if not logged in, run `gh auth login` with the user), then `gh repo create brain --private --source <folder> --push`. Never make it public.
-5. **Finish**: run `brain nightly --dry-run` and tell the user in 3 lines what happens next: the daily job runs on its own when Claude Code is in use, `/brain-kit:clip` saves links and notes, `/brain-kit:status` shows how it is doing.
+5. **Updates**: setup turns on auto-update for the brain-kit marketplace. Say in one line that new versions arrive on their own; if they ever do not, `/plugin` → Marketplaces → brain-kit → auto-update on.
+6. **Finish**: run `brain nightly --dry-run` and tell the user in 3 lines what happens next: the daily job runs on its own when Claude Code is in use, `/brain-kit:clip` saves links and notes, `/brain-kit:status` shows how it is doing.
