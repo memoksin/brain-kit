@@ -1,0 +1,93 @@
+"""Search layer over qmd: find, the per-prompt hook, related. Truth: old bin/q, bin/qmd-hook, bin/related."""
+import json
+import os
+import unittest
+from pathlib import Path
+
+from helpers import run, temp_root
+
+FAKE = str(Path(__file__).resolve().parent / "fake_qmd.py")
+INDEX = """# Index
+
+## Tools
+- [[qmd]]: local Markdown search with BM25 and vectors.
+- [[brain-kit]]: second brain plugin for Claude Code.
+- [[zotero]]: reference manager for papers.
+"""
+
+
+class Search(unittest.TestCase):
+    def setUp(self):
+        d, base = temp_root()
+        self.addCleanup(d.cleanup)
+        self.root = base / "brain"
+        (self.root / "wiki").mkdir(parents=True)
+        (self.root / "index.md").write_text(INDEX, encoding="utf-8")
+        self.log = base / "qmd.jsonl"
+        self.env = {"BRAIN_QMD": FAKE, "FAKE_QMD_LOG": str(self.log)}
+
+    def calls(self):
+        return [json.loads(l) for l in self.log.read_text(encoding="utf-8").splitlines()] if self.log.exists() else []
+
+    def test_find_refreshes_then_prints_index_lines(self):
+        r = run("find", "local search tool", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd,ghost"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), ["- [[qmd]]: local Markdown search with BM25 and vectors.",
+                                                 "- [[ghost]]: (not in index.md)"])
+        c = self.calls()
+        self.assertEqual([x["argv"][0] for x in c], ["update", "embed", "query"])
+        self.assertEqual(c[2]["argv"], ["query", "local search tool", "-n", "40", "--files", "--no-rerank"])
+        self.assertEqual(Path(c[2]["cwd"]).resolve(), self.root.resolve())
+
+    def test_find_takes_count(self):
+        run("find", "x", "5", root=self.root, env=self.env)
+        self.assertEqual(self.calls()[-1]["argv"][3], "5")
+
+    def hook(self, prompt, cwd=None, extra=None):
+        payload = json.dumps({"prompt": prompt, "cwd": str(cwd or self.root)})
+        return run("qmd-hook", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd", **(extra or {})}, stdin=payload)
+
+    def test_hook_adds_hits_for_a_real_prompt(self):
+        r = self.hook("how does the local search\nwork in my wiki")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("qmd pages near this prompt"), r.stdout)
+        self.assertIn("- [[qmd]]: local Markdown search", r.stdout)
+        self.assertIn("brain find", r.stdout)
+        q = [c for c in self.calls() if c["argv"][0] == "query"][0]["argv"]
+        self.assertEqual(q[1], "how does the local search work in my wiki", "newlines become spaces")
+        self.assertEqual(q[3], "8")
+
+    def test_hook_silent_for_short_commands_and_workers(self):
+        for p in ("short one", "/clear the whole thing", "!ls -la something long"):
+            self.assertEqual(self.hook(p).stdout, "", p)
+        r = self.hook("a long enough prompt here", extra={"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"})
+        self.assertEqual(r.stdout, "")
+        self.assertEqual(self.calls(), [])
+
+    def test_hook_silent_outside_the_brain(self):
+        other = self.root.parent / "other-project"
+        other.mkdir()
+        self.assertEqual(self.hook("a long enough prompt about something", cwd=other).stdout, "")
+        self.assertEqual(self.calls(), [])
+
+    def test_hook_reports_qmd_failure_without_failing(self):
+        r = self.hook("a long enough prompt about search", extra={"FAKE_QMD_FAIL": "1"})
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("qmd hook failed", r.stdout)
+
+    def test_related_merges_search_hits_and_rare_names(self):
+        src = self.root / "raw" / "clips" / "2026-11-20-x.md"
+        src.parent.mkdir(parents=True)
+        src.write_text("---\ntitle: x\n---\nI moved my papers from Zotero and tried brain-kit with Claude.\n", encoding="utf-8")
+        r = run("related", "raw/clips/2026-11-20-x.md", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd,ghost"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [
+            "- [[qmd]]: local Markdown search with BM25 and vectors.",
+            "- [[zotero]]: reference manager for papers.",
+            "- [[brain-kit]]: second brain plugin for Claude Code."])
+        q = [c for c in self.calls() if c["argv"][0] == "query"][0]["argv"][1]
+        self.assertNotIn("title: x", q, "front matter is not searched")
+
+
+if __name__ == "__main__":
+    unittest.main()
