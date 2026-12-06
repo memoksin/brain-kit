@@ -83,8 +83,9 @@ class Search(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.splitlines(), [
             "- [[qmd]]: local Markdown search with BM25 and vectors.",
-            "- [[zotero]]: reference manager for papers.",
-            "- [[brain-kit]]: second brain plugin for Claude Code."])
+            # Rare names in byte order (Claude, Zotero, brain-kit); "Claude" is on 1 index line, so it counts.
+            "- [[brain-kit]]: second brain plugin for Claude Code.",
+            "- [[zotero]]: reference manager for papers."])
         q = [c for c in self.calls() if c["argv"][0] == "query"][0]["argv"][1]
         self.assertNotIn("title: x", q, "front matter is not searched")
 
