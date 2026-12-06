@@ -7,9 +7,24 @@ from pathlib import Path
 DEFAULTS = {"name": "the user", "language": "en"}
 
 
+def pointer():
+    """~/.brain-kit.json, written by setup: {"root": "<data repo>"}."""
+    return home() / ".brain-kit.json"
+
+
+def configured_root():
+    """Data repo from BRAIN_ROOT or the setup pointer; None before setup."""
+    if os.environ.get("BRAIN_ROOT"):
+        return Path(os.environ["BRAIN_ROOT"]).resolve()
+    p = pointer()
+    if p.is_file():
+        return Path(json.loads(p.read_text(encoding="utf-8"))["root"]).resolve()
+    return None
+
+
 def root():
-    """Data repo: BRAIN_ROOT, else the current directory."""
-    return Path(os.environ.get("BRAIN_ROOT") or os.getcwd()).resolve()
+    """Data repo: BRAIN_ROOT, else the setup pointer, else the current directory."""
+    return configured_root() or Path(os.getcwd()).resolve()
 
 
 def now():

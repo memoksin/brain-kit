@@ -1,0 +1,95 @@
+"""Decide whether this hook should launch the daily nightly job."""
+import json
+import os
+import subprocess
+import sys
+
+from pathlib import Path
+
+from .common import conf, configured_root, now
+
+LOCK_STALE = 6 * 3600
+LIMIT_FRESH = 15 * 60
+RESET_SOON = 60 * 60
+OVERDUE = 36 * 3600
+DEFAULT_COST = 15
+
+
+def last_success(state):
+    try:
+        data = json.loads((state / "nightly.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    last = data.get("last_success")
+    return float(last) if last not in (None, "") else None
+
+
+def latest_limit(state, stamp):
+    line = None
+    try:
+        with (state / "limits.jsonl").open(encoding="utf-8") as snapshots:
+            for entry in snapshots:
+                if entry.strip():
+                    line = entry
+    except FileNotFoundError:
+        return None
+    if line is not None:
+        snapshot = json.loads(line)
+        if 0 <= stamp - snapshot["t"] <= LIMIT_FRESH:
+            return snapshot.get("five_hour")
+    return None
+
+
+def decide(base, state, current):
+    stamp = current.timestamp()
+    cutoff = current.replace(hour=2, minute=0, second=0, microsecond=0).timestamp()
+    if stamp < cutoff:
+        cutoff -= 86400  # The previous cutoff in the old nightly's should_run.
+    last = last_success(state)
+    if last is not None and last >= cutoff:
+        return "skip not due"
+
+    try:
+        if stamp - (state / "nightly.lock").stat().st_mtime < LOCK_STALE:
+            return "skip running"
+    except FileNotFoundError:
+        pass
+
+    if last is not None and stamp - last >= OVERDUE:
+        return "start light"
+    limit = latest_limit(state, stamp)
+    if not limit:
+        return "start light"
+    cost = conf(base).get("nightly_cost_pct", DEFAULT_COST)
+    if 0 < limit["resets_at"] - stamp <= RESET_SOON and limit["used_percentage"] + cost <= 100:
+        return "start full"
+    return "skip waiting for quota"
+
+
+def launch(state, mode):
+    flags = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+             if os.name == "nt" else {"start_new_session": True})
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "nightly.log").open("a", encoding="utf-8", newline="\n") as log:
+        # The child must find this package and the same data repo, whatever the hook's cwd was.
+        env = {**os.environ, "BRAIN_ROOT": str(state.parent), "PYTHONPATH": str(Path(__file__).resolve().parent.parent)}
+        subprocess.Popen([sys.executable, "-m", "brainkit", "nightly", "--mode", mode], cwd=state.parent, env=env,
+                         stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **flags)
+
+
+def main(argv):
+    try:
+        if argv not in ([], ["--dry-run"]):
+            raise ValueError("expected no arguments or --dry-run")
+        base = configured_root()
+        if base is None:
+            print("skip no setup", flush=True)
+            return 0
+        state = base / ".state"
+        decision = decide(base, state, now())
+        print(decision, flush=True)
+        if not argv and decision.startswith("start "):
+            launch(state, decision.split()[1])
+    except Exception as exc:
+        print(f"gate: {exc}", file=sys.stderr)
+    return 0
