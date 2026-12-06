@@ -28,9 +28,14 @@ env: unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_* CLAUDE_PID CLAUDE_EFF
 
 Model tier and effort per job come from `brain.conf`. Tests replace the executable with `BRAIN_CLAUDE` (path to a fake).
 
-## Scheduling: no OS scheduler
+## Scheduling: no OS scheduler, spend quota that would expire
 
-Plugin SessionStart hook runs `brainkit gate`: if the day's run is due (first run after 02:00 local, last success older than that) and no lock is held, it starts `brainkit nightly` detached and returns at once. Same code on macOS and Windows.
+`brainkit gate` runs from the SessionStart and Stop hooks (cheap: reads `.state/` only). It starts `brainkit nightly` detached when the day's run is due (first run after 02:00 local) and no lock is held, and the moment is right:
+
+1. Limit data present (`.state/limits.jsonl`, from the statusline wrapper): start when the current 5h window resets within 60 min and `used_percentage` leaves room for the job (estimated from past runs in `.state/usage.jsonl`). This quota would expire unused anyway; the user's next window starts fresh.
+2. No limit data, or the run is overdue 36h+: start at SessionStart in light mode (batch cap from `brain.conf`).
+
+On Pro, setup recommends the statusline wrapper for this reason (local data, same consent text). Same code on macOS and Windows.
 
 ## Session readers
 
