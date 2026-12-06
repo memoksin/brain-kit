@@ -113,6 +113,27 @@ class Setup(unittest.TestCase):
         self.assertEqual(json.loads(settings.read_text(encoding="utf-8"))["statusLine"],
                          {"type": "command", "command": "sh ~/my-status.sh", "padding": 0, "refreshInterval": 10})
 
+    def test_turns_on_auto_update_for_the_kit_marketplace(self):
+        # Third-party marketplaces do not auto-update by default (docs: plugins/host-marketplace "Turn on auto-update").
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir(parents=True)
+        src = {"source": "github", "repo": "memoksin/brain-kit"}
+        settings.write_text(json.dumps({"extraKnownMarketplaces": {"brain-kit": {"source": src}, "other": {"source": {"source": "x"}}}}),
+                            encoding="utf-8")
+        self.setup_()
+        m = json.loads(settings.read_text(encoding="utf-8"))["extraKnownMarketplaces"]
+        self.assertEqual(m["brain-kit"], {"source": src, "autoUpdate": True})
+        self.assertNotIn("autoUpdate", m["other"])
+
+    def test_no_marketplace_entry_no_settings_change(self):
+        self.setup_()
+        self.assertFalse((self.home / ".claude/settings.json").exists())
+
+    def test_plugin_tracks_commits(self):
+        # A fixed version string would keep users on their cached copy after a push.
+        manifest = json.loads((KIT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertNotIn("version", manifest)
+
     def test_bad_answers_change_nothing(self):
         f = self.home / "answers.json"
         f.write_text(json.dumps({"name": "", "folder": str(self.folder)}), encoding="utf-8")
