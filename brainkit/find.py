@@ -20,7 +20,10 @@ def qmd(args, **kwargs):
     command = [executable]
     if Path(executable).suffix.lower() == ".py":
         command.insert(0, sys.executable)
-    return subprocess.run([*command, *args], cwd=root(), **kwargs)
+    base = root()
+    # qmd resolves relative paths against $PWD, which a subprocess cwd alone does not change.
+    env = {**os.environ, "PWD": str(base), **kwargs.pop("env", {})}
+    return subprocess.run([*command, *args], cwd=base, env=env, **kwargs)
 
 
 def index_lines():
