@@ -91,5 +91,25 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.decide("2026-11-04T09:00", last="2026-11-03T05:00"), "start light")
 
 
+class Launch(unittest.TestCase):
+    def test_windows_nightly_has_hidden_console(self):
+        # DETACHED_PROCESS left nightly without a console, so each claude/git child opened an empty window.
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from brainkit import gate
+        fake = mock.Mock(CREATE_NO_WINDOW=0x08000000, CREATE_NEW_PROCESS_GROUP=0x200,
+                         DETACHED_PROCESS=0x8, DEVNULL=-3, STDOUT=-2)
+        fake_os = mock.Mock(environ={})
+        fake_os.name = "nt"
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / ".state"
+            with mock.patch.object(gate, "subprocess", fake), mock.patch.object(gate, "os", fake_os):
+                gate.launch(state, "full")
+        flags = fake.Popen.call_args.kwargs["creationflags"]
+        self.assertTrue(flags & 0x08000000)
+        self.assertFalse(flags & 0x8)
+
+
 if __name__ == "__main__":
     unittest.main()

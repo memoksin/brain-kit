@@ -67,7 +67,9 @@ def decide(base, state, current):
 
 
 def launch(state, mode):
-    flags = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+    # Not DETACHED_PROCESS: a console-less parent makes every console child (claude, git) open a visible window.
+    # CREATE_NO_WINDOW gives a hidden console that the children inherit.
+    flags = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
              if os.name == "nt" else {"start_new_session": True})
     state.mkdir(parents=True, exist_ok=True)
     with (state / "nightly.log").open("a", encoding="utf-8", newline="\n") as log:
