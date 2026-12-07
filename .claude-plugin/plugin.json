@@ -1,6 +1,6 @@
 {
   "name": "brain-kit",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Second brain for coding-agent users: harvests sessions into a Markdown wiki and feeds it back to agents",
   "author": {
     "name": "Mehmet Yiğit Keskin"
