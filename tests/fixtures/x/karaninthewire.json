@@ -1,0 +1,54 @@
+{
+ "tweet": {
+  "id": "2130711135687192996",
+  "text": "Web search for agents is now FREE\n\nYour agent can now:\n\n> Search the entire web with NO API key\n> Scrape and crawl locally 37x faster\n> Run on world-class web infra written in RUST\n\nAll for $0",
+  "author": {
+   "screen_name": "karaninthewire"
+  },
+  "created_at": "Wed Dec 09 17:08:16 +0000 2026",
+  "raw_text": {
+   "facets": []
+  },
+  "quote": {
+   "id": "2130706550826193113",
+   "text": "Introducing free search for Firecrawl Local.\n\nAgents now have a complete web toolkit in Firecrawl Local.\n\n- Search via keyless API\n- 1,000 free credits/mo\n- Scrape & crawl 100% local with Rust\n- 37x faster than self-hosted\n\nhttps://github.com/firecrawl/firecrawl",
+   "author": {
+    "screen_name": "firecrawl"
+   },
+   "created_at": "Wed Dec 09 16:50:02 +0000 2026",
+   "raw_text": {
+    "facets": [
+     {
+      "type": "url",
+      "indices": [
+       228,
+       251
+      ],
+      "original": "https://t.co/02y6pGZEMz",
+      "replacement": "https://github.com/firecrawl/firecrawl",
+      "display": "github.com/firecrawl/fire…"
+     },
+     {
+      "type": "media",
+      "indices": [
+       252,
+       275
+      ],
+      "id": "2130706528336244736",
+      "display": "pic.x.com/lyBMyoRloC",
+      "original": "https://t.co/lyBMyoRloC",
+      "replacement": "https://x.com/firecrawl/status/2130706550826193113/video/1"
+     }
+    ]
+   },
+   "media": {
+    "all": [
+     {
+      "type": "video",
+      "url": "https://video.twimg.com/ext_tw_video/2130706528336244736/pu/vid/avc1/1280x720/maO5_eBwo8gyAgTF.mp4?tag=12"
+     }
+    ]
+   }
+  }
+ }
+}

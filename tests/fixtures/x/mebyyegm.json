@@ -1,0 +1,53 @@
+{
+ "tweet": {
+  "id": "2128167810870157522",
+  "text": "🌍 2026 Yılı 1416 Bursları Başvuruları Başladı! 🎓\n\nYurt dışında lisansüstü öğrenim hayalinizi gerçeğe dönüştürmek için harekete geçme zamanı ! \n\nMillî Eğitim Bakanlığı Yükseköğretim ve Yurt Dışı Eğitim Genel Müdürlüğü (YYEGM) olarak yürüttüğümüz 1416 Bursları kapsamında dünyanın önde gelen üniversite … http://rebus.meb.gov.tr http://yyegm.meb.gov.tr",
+  "author": {
+   "screen_name": "mebyyegm"
+  },
+  "created_at": "Wed Dec 02 16:42:00 +0000 2026",
+  "raw_text": {
+   "facets": [
+    {
+     "type": "media",
+     "indices": [
+      279,
+      302
+     ],
+     "id": "2128167802880114688",
+     "display": "pic.x.com/4nGlDWRKIE",
+     "original": "https://t.co/4nGlDWRKIE",
+     "replacement": "https://x.com/mebyyegm/status/2128167810870157522/photo/1"
+    },
+    {
+     "type": "url",
+     "indices": [
+      724,
+      747
+     ],
+     "original": "https://t.co/jvEXaWiZjm",
+     "replacement": "http://rebus.meb.gov.tr",
+     "display": "rebus.meb.gov.tr"
+    },
+    {
+     "type": "url",
+     "indices": [
+      821,
+      844
+     ],
+     "original": "https://t.co/xSaahuix90",
+     "replacement": "http://yyegm.meb.gov.tr",
+     "display": "yyegm.meb.gov.tr"
+    }
+   ]
+  },
+  "media": {
+   "all": [
+    {
+     "type": "photo",
+     "url": "https://pbs.twimg.com/media/HYjFV1kXwAAtW1R.jpg?name=orig"
+    }
+   ]
+  }
+ }
+}

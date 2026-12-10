@@ -1,0 +1,63 @@
+{
+ "tweet": {
+  "id": "2130015612315521520",
+  "text": "Holyyyyy 🤫\n\nWe killed subscriptions",
+  "author": {
+   "screen_name": "future_shichang"
+  },
+  "created_at": "Mon Dec 07 19:04:30 +0000 2026",
+  "raw_text": {
+   "facets": []
+  },
+  "quote": {
+   "id": "2130008191815864408",
+   "text": "Introducing Free Social API.\n\nYour agent can now read Reddit, TikTok, and YouTube 100% free.\n\nTry it at http://freeapi.so\n\n> Find and vet creators, scored by @typesafeai Jev\n> Track mentions of you and your competitors\n> Spot trending posts and hooks\n\nOpen Source. No subscriptions. Just free.",
+   "author": {
+    "screen_name": "shengkunye"
+   },
+   "created_at": "Mon Dec 07 18:35:01 +0000 2026",
+   "raw_text": {
+    "facets": [
+     {
+      "type": "url",
+      "indices": [
+       104,
+       127
+      ],
+      "original": "https://t.co/Xa93pUcPTh",
+      "replacement": "http://freeapi.so",
+      "display": "freeapi.so"
+     },
+     {
+      "type": "mention",
+      "indices": [
+       164,
+       175
+      ],
+      "original": "typesafeai",
+      "id": "2014504062797152256"
+     },
+     {
+      "type": "media",
+      "indices": [
+       283,
+       306
+      ],
+      "id": "2130007379190173696",
+      "display": "pic.x.com/uyjglq8BNl",
+      "original": "https://t.co/uyjglq8BNl",
+      "replacement": "https://x.com/shengkunye/status/2130008191815864408/video/1"
+     }
+    ]
+   },
+   "media": {
+    "all": [
+     {
+      "type": "video",
+      "url": "https://video.twimg.com/amplify_video/2130007379190173696/vid/avc1/1920x1080/XJpbcqK3uJuSNE-U.mp4?tag=29"
+     }
+    ]
+   }
+  }
+ }
+}

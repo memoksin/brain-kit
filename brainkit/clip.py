@@ -33,6 +33,32 @@ def fetch(url, agent="Mozilla/5.0"):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent}), timeout=30)
 
 
+def x_extras(tweet):
+    """Quoted post, media and link sections of an fxtwitter tweet (empty string when it has none)."""
+    quote = tweet.get("quote") or None
+    posts = [tweet] + ([quote] if quote else [])
+    parts = []
+    if quote:
+        who = (quote.get("author") or {}).get("screen_name") or "unknown"
+        text = quote.get("text") or ""
+        if article := quote.get("article"):
+            blocks = (article.get("content") or {}).get("blocks") or []
+            text += ("\n\n" if text else "") + f"### {article.get('title') or ''}\n\n" + "\n".join(b.get("text", "") for b in blocks)
+        parts.append(f"## Quoted post\n\n@{who}:\n\n{text}")
+    media = [f"- {m.get('type')}: {m['url']}" for p in posts for m in (p.get("media") or {}).get("all") or [] if m.get("url")]
+    links = []
+    for p in posts:
+        for f in (p.get("raw_text") or {}).get("facets") or []:
+            link = f.get("replacement") or f.get("original")
+            if f.get("type") == "url" and link and f"- {link}" not in links:
+                links.append(f"- {link}")
+    if media:
+        parts.append("## Media\n\n" + "\n".join(media))
+    if links:
+        parts.append("## Links\n\n" + "\n".join(links))
+    return "\n\n".join(parts)
+
+
 def clip_x(user, sid):
     api = f"https://api.fxtwitter.com/{user}/status/{sid}"
     try:
@@ -47,6 +73,8 @@ def clip_x(user, sid):
             blocks = (article.get("content") or {}).get("blocks") or []
             text = "\n".join(block.get("text", "") for block in blocks)
             body = (body + "\n\n" if body else "") + f"## {heading}\n\n" + text
+        if extras := x_extras(tweet):
+            body = (body + "\n\n" if body else "") + extras
         return title, body, f"{author}-{sid}", tweet.get("created_at")
     except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as e:
         raise ClipError(f"fetch failed for {api}: {e}") from e
