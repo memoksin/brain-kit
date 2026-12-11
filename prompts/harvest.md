@@ -19,7 +19,7 @@ Task: read every inlined file. List the items worth keeping. Keep only these kin
 
 Skip: step-by-step edits, file diffs, progress chatter, anything the AI only guessed and {name} did not confirm, and anything already obvious from general knowledge. Skip secrets and personal data of other people. Fewer good items beat many weak ones; zero items for a file is fine.
 
-Report format (markdown, no preamble). A script parses this report, so the usual 15-line report limit does not apply: write every item as a full block, however long the report gets. Start with `DONE harvest: N items from M files` (N = the number of blocks). Then one block per item:
+Report format (markdown, no preamble). A script parses this report, so the usual 15-line report limit does not apply: write every item as a full block, however long the report gets. Start with `DONE harvest: N items from M files` (N = the number of blocks; the script recounts and fixes N, so do not stress about it). Then one block per item:
 
 ### <short title in English>
 - kind: decision|lesson|tool|finding|project|preference|skill|skill-fix|open|closed

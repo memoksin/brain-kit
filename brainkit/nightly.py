@@ -110,11 +110,17 @@ def batches(directory):
         yield batch, size
 
 
-def valid_report(report):
+def normalize_report(report):
+    """Return the report with the DONE count replaced by the real block count, or None if malformed."""
     lines = report.splitlines()
     done = REPORT_LINE.match(lines[0]) if lines else None
-    return done is not None and (done[1].lstrip("0") or "0") == str(
-        sum(line.startswith("### ") for line in lines))
+    if done is None:
+        return None
+    blocks = sum(line.startswith("### ") for line in lines)
+    if blocks == 0 and int(done[1]) > 0:
+        return None
+    lines[0] = f"{lines[0][:done.start(1)]}{blocks}{lines[0][done.end(1):]}"
+    return "\n".join(lines)
 
 
 def harvest(base, directory, groups, name):
@@ -130,7 +136,8 @@ def harvest(base, directory, groups, name):
             try:
                 report = llm.ask("Harvest the inlined session files.", files,
                                  model="sonnet", effort="medium").rstrip("\n")
-                if valid_report(report):
+                report = normalize_report(report)
+                if report is not None:
                     reports.append(f"\n## {now():%H:%M} batch {n}\n\n{report}\n")
                     break
             except ERRORS as exc:
@@ -236,6 +243,7 @@ def run(base, state, current, args):
     unreadable = ["~/" + p[len(prefix):] if p.startswith(prefix) else p for p in unreadable]
     text = harvest(base, directory, groups, settings["name"]) if groups else ""
     if text is None:
+        write_atomic(state / "nightly.json", json.dumps({**previous, "last_failed": stamp}, indent=2) + "\n")
         return 1
     report = directory / "report.md"
     write_atomic(report, text)

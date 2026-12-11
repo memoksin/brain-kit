@@ -12,16 +12,21 @@ LOCK_STALE = 6 * 3600
 LIMIT_FRESH = 15 * 60
 RESET_SOON = 60 * 60
 OVERDUE = 36 * 3600
+COOLDOWN = 6 * 3600
 DEFAULT_COST = 15
 
 
-def last_success(state):
+def stamp_of(state, key):
     try:
         data = json.loads((state / "nightly.json").read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
-    last = data.get("last_success")
-    return float(last) if last not in (None, "") else None
+    value = data.get(key)
+    return float(value) if value not in (None, "") else None
+
+
+def last_success(state):
+    return stamp_of(state, "last_success")
 
 
 def latest_limit(state, stamp):
@@ -48,6 +53,10 @@ def decide(base, state, current):
     last = last_success(state)
     if last is not None and last >= cutoff:
         return "skip not due"
+
+    failed = stamp_of(state, "last_failed")
+    if failed is not None and stamp - failed < COOLDOWN and (last is None or failed > last):
+        return "skip cooling down"
 
     try:
         if stamp - (state / "nightly.lock").stat().st_mtime < LOCK_STALE:

@@ -11,12 +11,13 @@ def ep(s):
 
 
 class Gate(unittest.TestCase):
-    def decide(self, now, last=None, limits=None, lock_age_h=None, conf=None):
+    def decide(self, now, last=None, limits=None, lock_age_h=None, conf=None, failed=None):
         d, root = temp_root()
         self.addCleanup(d.cleanup)
         (root / ".state").mkdir()
-        if last:
-            (root / ".state" / "nightly.json").write_text(json.dumps({"last_success": ep(last)}), encoding="utf-8")
+        if last or failed:
+            data = {**({"last_success": ep(last)} if last else {}), **({"last_failed": ep(failed)} if failed else {})}
+            (root / ".state" / "nightly.json").write_text(json.dumps(data), encoding="utf-8")
         if limits:
             five = {"used_percentage": limits[0], "resets_at": ep(limits[1])}
             snap = {"t": ep(limits[2] if len(limits) > 2 else now), "five_hour": five}
@@ -51,6 +52,15 @@ class Gate(unittest.TestCase):
 
     def test_not_due_before_0200_when_ran_after_previous_cutoff(self):
         self.assertEqual(self.decide("2026-11-04T01:00", last="2026-11-03T03:00"), "skip not due")
+
+    def test_cooling_down_after_failed_attempt(self):
+        self.assertEqual(self.decide("2026-11-04T09:00", last="2026-11-01T05:00", failed="2026-11-04T05:00"), "skip cooling down")
+
+    def test_starts_after_cooldown(self):
+        self.assertTrue(self.decide("2026-11-04T09:00", last="2026-11-01T05:00", failed="2026-11-04T02:30").startswith("start"))
+
+    def test_success_after_failure_resets_cooldown(self):
+        self.assertEqual(self.decide("2026-11-04T09:00", last="2026-11-04T08:00", failed="2026-11-04T07:00"), "skip not due")
 
     # Lock: a run in progress blocks a second one; a stale lock (6h+) does not.
     def test_fresh_lock_skips(self):

@@ -98,14 +98,38 @@ class Nightly(unittest.TestCase):
 
     def test_bad_report_fails_without_side_effects(self):
         self.session()
-        self.reply({"Harvest the inlined session files": "DONE harvest: 2 items from 1 files\n\n### only one\n"})
+        self.reply({"Harvest the inlined session files": "### only one\n- no DONE line\n"})
         r = self.nightly()
         self.assertNotEqual(r.returncode, 0)
         self.assertFalse((self.root / "inbox/journal").exists() and any((self.root / "inbox/journal").iterdir()))
-        self.assertFalse((self.root / ".state/nightly.json").exists())
+        self.assertNotIn("last_success", self.state())
         self.assertFalse((self.root / ".state/nightly.lock").exists())
         self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 2, "one retry")
         self.assertTrue(self.notes.is_file(), "the user is told")
+
+    def test_miscounted_header_is_normalized(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": REPORT.replace("DONE harvest: 1 items", "DONE harvest: 13 items"),
+                    "Write the summary": DIGEST, "Make the wiki patch": json.dumps(PATCH)})
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 1, "no retry on a miscount")
+        self.assertIn("DONE harvest: 1 items", (self.root / "inbox/journal/2026-11-21.md").read_text(encoding="utf-8"))
+
+    def test_claimed_items_without_blocks_fail(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": "DONE harvest: 3 items from 1 files\n"})
+        self.assertNotEqual(self.nightly().returncode, 0)
+
+    def test_failed_run_records_attempt_and_success_clears_it(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": ""})
+        self.assertNotEqual(self.nightly().returncode, 0)
+        self.assertEqual(self.state()["last_failed"], int(datetime.fromisoformat(NOW).timestamp()))
+        self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
+                    "Make the wiki patch": json.dumps(PATCH)})
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertNotIn("last_failed", self.state())
 
     def test_quiet_day(self):
         r = self.nightly()
