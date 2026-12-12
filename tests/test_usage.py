@@ -83,6 +83,51 @@ class Usage(unittest.TestCase):
         self.assertNotIn("environment_context", text)
         self.assertNotIn("system rules", text)
 
+    def test_sessions_keeps_chatgpt_work_chats(self):
+        # Regression: ChatGPT Work local chats share the Codex store as originator codex_work_desktop (seen 2026-12-12).
+        self.codex(originator="codex_work_desktop", source="vscode")
+        run("sessions", str(self.root / "out"), "7", root=self.root, env=self.env)
+        files = [p.name for p in (self.root / "out").glob("*.txt")]
+        self.assertEqual(files, ["2026-11-21-codexproj-019a0000.txt"])
+        text = (self.root / "out" / files[0]).read_text(encoding="utf-8")
+        self.assertIn("USER: Codex'e sorum var", text)
+        self.assertIn("AI: Cevap burada", text)
+
+    def cowork(self, local, folders, title="Almanca", hours_ago=2, app="Library/Application Support/Claude"):
+        ts, t = iso(hours_ago)
+        base = self.home / app / "local-agent-mode-sessions/acct/org"
+        sid = f"{local[-1]}0000000-cccc-4000-8000-000000000003"
+        meta = {"title": title, "cliSessionId": sid, "userSelectedFolders": folders,
+                "cwd": str(base / local / "outputs")}
+        base.mkdir(parents=True, exist_ok=True)
+        (base / f"{local}.json").write_text(json.dumps(meta), encoding="utf-8")
+        p = base / local / ".claude/projects/-sessions-out" / f"{sid}.jsonl"
+        p.parent.mkdir(parents=True)
+        p.write_text(jl({"type": "user", "entrypoint": "local-agent", "timestamp": ts, "message": {"role": "user", "content": "Akkusativ'i anlat"}},
+                        {"type": "assistant", "timestamp": ts, "message": {"role": "assistant", "content": [{"type": "text", "text": "Akkusativ nesnedir"}]}}),
+                     encoding="utf-8")
+        os.utime(p, (t, t))
+
+    def test_sessions_reads_local_cowork_tasks(self):
+        self.cowork("local_a", ["/Users/ayse/Study/GRM 201"])
+        self.cowork("local_b", [], title="Serbest")
+        self.cowork("local_c", ["C:\\Users\\ayse\\Ders"], app="AppData/Roaming/Claude")
+        self.cowork("local_d", [], hours_ago=24 * 9)  # outside the 7-day window
+        bad = self.home / "Library/Application Support/Claude/local-agent-mode-sessions/acct/org/local_0.json"
+        bad.write_text("{broken", encoding="utf-8")
+        r = run("sessions", str(self.root / "out"), "7", root=self.root, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        files = sorted(p.name for p in (self.root / "out").glob("*.txt"))
+        self.assertEqual(files, ["2026-11-21-Ders-c0000000.txt", "2026-11-21-GRM-201-a0000000.txt",
+                                 "2026-11-21-cowork-b0000000.txt"])
+        self.assertIn("local_0.json", (self.root / "out/.unreadable").read_text(encoding="utf-8"))
+        files = files[1:]
+        text = (self.root / "out" / files[0]).read_text(encoding="utf-8")
+        self.assertIn("USER: Akkusativ'i anlat", text)
+        self.assertIn("AI: Akkusativ nesnedir", text)
+        self.assertIn("# Almanca", text)
+        self.assertIn("# Serbest", (self.root / "out" / files[1]).read_text(encoding="utf-8"))
+
     def test_promote_maps_codex_session_to_its_project(self):
         self.codex()
         (self.root / "report.md").write_text("DONE harvest: 1 items from 1 files\n\n### A\n- kind: lesson\n"

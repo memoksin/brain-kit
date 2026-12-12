@@ -1,4 +1,4 @@
-"""Condense interactive Claude, Droid, OpenCode and Codex sessions for harvesting."""
+"""Condense interactive Claude, Cowork, Droid, OpenCode and Codex sessions for harvesting."""
 import json
 import re
 import sqlite3
@@ -78,6 +78,32 @@ def local_sessions(user_home, start, out):
                 continue
             if not claude or entrypoint in ("cli", "claude-desktop"):
                 yield project_name(path.parent.name, user_home), path.stem, mtime, records
+
+
+COWORK_DIRS = ("Library/Application Support/Claude", "AppData/Roaming/Claude", ".config/Claude")
+
+
+def cowork_sessions(user_home, start, out):
+    """Local Cowork tasks: Claude Code transcripts kept inside the desktop app's data folder."""
+    for app in COWORK_DIRS:
+        base = user_home / app / "local-agent-mode-sessions"
+        for meta_path in sorted(base.glob("*/*/local_*.json")):
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                sid = meta["cliSessionId"]
+                if not re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+                    continue
+                path = next((meta_path.parent / meta_path.stem / ".claude/projects").glob(f"*/{sid}.jsonl"), None)
+                if path is None or (mtime := path.stat().st_mtime) <= start:
+                    continue
+                records = [{"type": "session_start", "title": meta.get("title")}, *jsonl_rows(path)]
+            except (OSError, ValueError, KeyError, TypeError):
+                unreadable(out, meta_path)
+                continue
+            folders = meta.get("userSelectedFolders")
+            folder = folders[0] if isinstance(folders, list) and folders and isinstance(folders[0], str) else ""
+            project = re.split(r"[/\\]", folder.rstrip("/\\"))[-1].replace(" ", "-") or "cowork"
+            yield project, sid, mtime, records
 
 
 def opencode_sessions(user_home, start, out):
@@ -255,7 +281,7 @@ def main(argv):
     user_home = home()
     seen = set()
     written = set()
-    for sessions in (local_sessions(user_home, start, out), opencode_sessions(user_home, start, out),
+    for sessions in (local_sessions(user_home, start, out), cowork_sessions(user_home, start, out), opencode_sessions(user_home, start, out),
                      codex_sessions(user_home, start, out)):
         for project, sid, mtime, records in sessions:
             title, body = render(records, lower, upper, seen)

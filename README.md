@@ -2,7 +2,7 @@
 
 > **Early beta.** Things change and break. Use it only if you are fine with that.
 
-A second brain for people who work with coding agents. It reads your Claude Code (and Codex, Droid, OpenCode) sessions, keeps what is worth keeping in a plain-Markdown wiki, and gives it back to your agents when they need it.
+A second brain for people who work with coding agents. It reads your Claude Code, Cowork (local tasks), Codex, ChatGPT Work (local chats), Droid and OpenCode sessions, keeps what is worth keeping in a plain-Markdown wiki, and gives it back to your agents when they need it.
 
 - Runs on macOS and Windows. Needs Python 3.10+, git and Claude Code.
 - Your data stays in a local `brain/` folder. A private GitHub backup is optional.
