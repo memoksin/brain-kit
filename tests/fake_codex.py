@@ -1,0 +1,22 @@
+"""Stand-in for the `codex` CLI: answers like `codex exec --json`.
+FAKE_CODEX_LOG: file to append {argv, stdin} to. FAKE_CODEX_REPLY: final agent message.
+FAKE_CODEX_FAIL: "limit" (usage-limit turn.failed) or "error" (other turn.failed); both exit 1."""
+import json
+import os
+import sys
+
+stdin = sys.stdin.read()
+with open(os.environ["FAKE_CODEX_LOG"], "a", encoding="utf-8") as f:
+    f.write(json.dumps({"argv": sys.argv[1:], "stdin": stdin}) + "\n")
+fail = os.environ.get("FAKE_CODEX_FAIL", "")
+print(json.dumps({"type": "thread.started", "thread_id": "t1"}))
+print(json.dumps({"type": "turn.started"}))
+if fail:
+    message = "You've hit your usage limit. Try again later." if fail == "limit" else "stream disconnected"
+    print(json.dumps({"type": "turn.failed", "error": {"message": message}}))
+    sys.exit(1)
+print(json.dumps({"type": "item.completed", "item": {"id": "0", "type": "reasoning", "text": "thinking"}}))
+print(json.dumps({"type": "item.completed",
+                  "item": {"id": "1", "type": "agent_message", "text": os.environ.get("FAKE_CODEX_REPLY", "ok")}}))
+print(json.dumps({"type": "turn.completed",
+                  "usage": {"input_tokens": 1000, "cached_input_tokens": 600, "output_tokens": 30}}))
