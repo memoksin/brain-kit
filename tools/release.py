@@ -2,7 +2,7 @@
 """Release brain-kit: users' Claude Code updates only when plugin.json's version changes.
 
 Usage: tools/release.py patch|minor|major
-Refuses unless the tree is clean, on main, and the full test suite passes. Then bumps the version,
+Refuses unless the tree is clean, on main, and the full test suite passes. Then bumps the version in the Claude and Codex manifests,
 commits "release: vX.Y.Z", tags vX.Y.Z and pushes both.
 """
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 MANIFEST = KIT / ".claude-plugin" / "plugin.json"
+CODEX_MANIFEST = KIT / ".codex-plugin" / "plugin.json"
 
 
 def bump(version, part):
@@ -41,7 +42,10 @@ def main(argv):
     new = bump(data["version"], argv[0])
     data["version"] = new
     MANIFEST.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    git("commit", "-qm", f"release: v{new}", "--", str(MANIFEST))
+    codex = json.loads(CODEX_MANIFEST.read_text(encoding="utf-8"))
+    codex["version"] = new
+    CODEX_MANIFEST.write_text(json.dumps(codex, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    git("commit", "-qm", f"release: v{new}", "--", str(MANIFEST), str(CODEX_MANIFEST))
     git("tag", f"v{new}")
     git("push", "-q", "origin", "main", f"v{new}")
     print(f"released v{new}")

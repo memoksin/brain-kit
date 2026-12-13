@@ -5,11 +5,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .brief import codex
 from .common import root
 from .find import find
 
 
 def main(argv):
+    return codex("UserPromptSubmit", run, argv)
+
+
+def run(argv):
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
         return 0
     try:

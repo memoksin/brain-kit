@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [
+        { "type": "command", "command": "sh \"${PLUGIN_ROOT}/bin/run\" brief --codex", "timeout": 10 },
+        { "type": "command", "command": "sh \"${PLUGIN_ROOT}/bin/run\" gate >/dev/null", "timeout": 10 }
+      ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "sh \"${PLUGIN_ROOT}/bin/run\" gate >/dev/null", "timeout": 10 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "sh \"${PLUGIN_ROOT}/bin/run\" qmd-hook --codex", "timeout": 15 } ] }
+    ]
+  }
+}

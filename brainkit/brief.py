@@ -1,4 +1,6 @@
 """Recall the brain's notes at interactive SessionStart."""
+import contextlib
+import io
 import json
 import os
 import re
@@ -97,7 +99,25 @@ def refresh_kit():
         common.write_atomic(p, json.dumps({**data, "kit": kit}, indent=2) + "\n")
 
 
+def codex(event, main, argv):
+    """Under Codex (--codex), print main()'s text as the hookSpecificOutput JSON envelope instead."""
+    if "--codex" not in argv:
+        return main(argv)
+    buf = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="\n")
+    with contextlib.redirect_stdout(buf):
+        code = main([a for a in argv if a != "--codex"])
+        buf.flush()
+    text = buf.buffer.getvalue().decode("utf-8").strip()
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+    return code
+
+
 def main(argv):
+    return codex("SessionStart", run, argv)
+
+
+def run(argv):
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
         return 0
     try:

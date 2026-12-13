@@ -134,6 +134,11 @@ class Setup(unittest.TestCase):
         manifest = json.loads((KIT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
         self.assertRegex(manifest.get("version", ""), r"^\d+\.\d+\.\d+$")
 
+    def test_codex_manifest_version_matches_claude(self):
+        claude = json.loads((KIT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        codex = json.loads((KIT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(codex["version"], claude["version"])
+
     def test_release_bump(self):
         sys.path.insert(0, str(KIT / "tools"))
         from release import bump
