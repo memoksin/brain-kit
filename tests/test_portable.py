@@ -52,6 +52,26 @@ class Portable(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn(" demo abcdef12 USER: ", r.stdout)
 
+    def rollout(self, name, sid, text, **meta):
+        p = self.home / ".codex" / "sessions" / "2026" / "11" / "20" / f"rollout-{name}.jsonl"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        rows = [{"type": "session_meta", "payload": {"id": sid, "cwd": "/Users/ayse/Developer/codexproj", **meta}},
+                {"type": "response_item", "timestamp": "2026-11-20T09:00:00Z",
+                 "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}]
+        p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        return p
+
+    def test_recall_codex_interactive_only(self):
+        self.rollout("a", "11111111-aaaa", "kaplumbağa planı")
+        self.rollout("b", "22222222-bbbb", "kaplumbağa headless", originator="codex_exec", source="exec")
+        r = run("recall", "kaplumbağa", root=self.root, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(" codexproj 11111111 USER: ", r.stdout)
+        self.assertNotIn("22222222", r.stdout)
+        r = run("recall", "--update", root=self.root, env=self.env)
+        r = run("recall", "kaplumbağa", root=self.root, env=self.env)
+        self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
+
     def test_promote_slug_from_windows_dir(self):
         # Windows cwd with backslashes must give the folder name on any OS.
         self.session("C--Users-ayse-Developer-pf-3d", sid="ffff0001-aaaa", cwd="C:\\Users\\ayse\\Developer\\pf_3d")

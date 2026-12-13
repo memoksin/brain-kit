@@ -1,4 +1,4 @@
-"""Full-text search over raw past Claude Code and Droid sessions (SQLite FTS5, no LLM).
+"""Full-text search over raw past Claude Code, Droid and Codex sessions (SQLite FTS5, no LLM).
 
 Usage: brain recall --update [--db PATH]
        brain recall "query" [-n 10] [-p project] [--db PATH]
@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .common import home, root
+from .sessions import codex_messages, jsonl_rows, visible_files
 
 HOME_PREFIX = re.compile(r"^(?:-Users|-home|[A-Za-z]--Users)-[^-]+-")
 SKIP = re.compile(r"/subagents/|-wt-|private-tmp|private-var")
@@ -96,8 +97,33 @@ def interactive(path):
     return False
 
 
+def index_codex(db, path):
+    """Interactive Codex rollout; the file is rewritten as it grows, so replace its rows."""
+    rows = list(jsonl_rows(path))
+    meta = next((r.get("payload") for r in rows if r.get("type") == "session_meta"), None)
+    if not isinstance(meta, dict) or not isinstance(meta.get("id"), str) or not meta["id"]:
+        return 0, 0
+    if meta.get("originator") == "codex_exec" or meta.get("source") == "exec":
+        return 0, 0
+    cwd = meta.get("cwd")
+    proj = re.split(r"[/\\]", cwd.rstrip("/\\"))[-1].replace(" ", "-") if isinstance(cwd, str) else ""
+    sid = meta["id"]
+    db.execute("delete from msgs where sid=?", (sid,))
+    added = 0
+    for o in codex_messages(rows):
+        ts = o.get("timestamp")
+        day = ts[:10] if isinstance(ts, str) else ""
+        for role, t in texts(o):
+            db.execute("insert into msgs(text, project, sid, role, day) values(?,?,?,?,?)",
+                       (t, proj, sid, role, day))
+            added += 1
+    return added, 0
+
+
 def index_file(db, path, claude, home_dir):
     """Return (messages added, malformed lines)."""
+    if claude == "codex":
+        return index_codex(db, path)
     if claude and not interactive(path):
         return 0, 0
     proj, sid = project_name(path.parent.name, home_dir), path.stem
@@ -136,6 +162,11 @@ def sources(home_dir):
             for p in sorted(base.glob("*/*.jsonl")):
                 if not SKIP.search(p.as_posix()):
                     yield p, claude
+    base = home_dir / ".codex" / "sessions"
+    if base.is_dir():
+        for p in visible_files(base, ".jsonl"):
+            if p.name.startswith("rollout-"):
+                yield p, "codex"
 
 
 def update(db, home_dir):
