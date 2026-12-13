@@ -6,6 +6,7 @@ import sys
 
 from pathlib import Path
 
+from .llm import api_key
 from .common import conf, configured_root, home, now
 from .sessions import codex_rollouts
 from .usage import mapping, stamp as iso_stamp
@@ -90,6 +91,8 @@ def decide(base, state, current):
     cost = settings.get("nightly_cost_pct", DEFAULT_COST)
     seen = False
     for provider in settings.get("llm") or ["claude", "codex"]:
+        if provider == "api" and api_key():
+            return "start full api"
         limit = latest_limit(state, stamp) if provider == "claude" else codex_limit(stamp) if provider == "codex" else None
         if not limit:
             continue

@@ -25,7 +25,7 @@ codex plugin marketplace add memoksin/brain-kit
 codex plugin add brain-kit@brain-kit
 ```
 
-Then ask Codex to run the brain-kit setup skill. Setup asks which plans you have and saves the order brain's own jobs use as `llm` in `brain.json` (e.g. `["codex", "claude"]`); if the first is missing or fails, the next one runs.
+Then ask Codex to run the brain-kit setup skill. Setup asks which plans you have and saves the order brain's own jobs use as `llm` in `brain.json` (e.g. `["codex", "claude"]`); if the first is missing or fails, the next one runs. `api` (Claude on an Anthropic API key from `BRAIN_API_KEY` or `ANTHROPIC_API_KEY`) can go first to spend prepaid credit before your plans.
 
 The setup command asks a few questions and does the rest.
 

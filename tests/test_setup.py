@@ -171,6 +171,11 @@ class Setup(unittest.TestCase):
         self.assertIn("`brain` skill", (self.folder / "CLAUDE.md").read_text(encoding="utf-8"))
         self.assertFalse((self.folder / "AGENTS.md").exists())
 
+    def test_llm_with_api_accepted(self):
+        self.setup_(llm=["api", "claude", "codex"])
+        conf = json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))
+        self.assertEqual(conf["llm"], ["api", "claude", "codex"])
+
     def test_bad_llm_rejected(self):
         for bad in (["gemini"], [], ["codex", "codex"], "codex"):
             f = self.home / "answers.json"

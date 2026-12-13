@@ -18,7 +18,7 @@ def iso_utc(epoch):
 
 
 class GateCodex(unittest.TestCase):
-    def decide(self, llm=None, codex=None, claude=None, conf=None):
+    def decide(self, llm=None, codex=None, claude=None, conf=None, key=""):
         """codex/claude: (used_percent, resets_at local ISO[, snapshot time local ISO])."""
         d, root = temp_root()
         self.addCleanup(d.cleanup)
@@ -47,7 +47,8 @@ class GateCodex(unittest.TestCase):
         values = {**({"llm": llm} if llm is not None else {}), **(conf or {})}
         if values:
             root.joinpath("brain.json").write_text(json.dumps(values), encoding="utf-8")
-        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": NOW, "HOME": str(home), "USERPROFILE": str(home)})
+        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": NOW, "HOME": str(home), "USERPROFILE": str(home),
+                                                       "BRAIN_API_KEY": key, "ANTHROPIC_API_KEY": ""})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr, "")
         return r.stdout.strip()
@@ -86,6 +87,15 @@ class GateCodex(unittest.TestCase):
     def test_waits_when_one_provider_has_data_but_no_room(self):
         out = self.decide(llm=["claude", "codex"], claude=(40, "2026-11-04T12:00"))
         self.assertEqual(out, "skip waiting for quota")
+
+    # API key credit has no window to wait for: listed with a key, it is always ready.
+    def test_api_with_key_starts_full_on_api(self):
+        self.assertEqual(self.decide(llm=["api", "claude"], claude=(40, "2026-11-04T12:00"), key="sk-x"),
+                         "start full api")
+
+    def test_api_without_key_is_skipped(self):
+        self.assertEqual(self.decide(llm=["api", "claude"], claude=(40, "2026-11-04T09:30")), "start full claude")
+        self.assertEqual(self.decide(llm=["api"]), "start light")
 
 
 class LaunchProvider(unittest.TestCase):

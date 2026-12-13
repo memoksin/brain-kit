@@ -1,4 +1,4 @@
-"""Call Claude or Codex in read-only headless mode for brain jobs."""
+"""Call Claude (plan or API key) or Codex in read-only headless mode for brain jobs."""
 import argparse
 import json
 import os
@@ -28,11 +28,17 @@ _ROLE = (
 
 
 _LIMIT = re.compile(r"usage limit|rate limit|quota", re.I)
+_CREDIT = re.compile(r"credit balance|billing", re.I)
 _TIERS = {"haiku": "luna", "sonnet": "sol", "opus": "astra"}
 
 
 class _Skip(Exception):
     """Provider unavailable (CLI missing or out of quota): try the next one."""
+
+
+def api_key():
+    """Anthropic API key from the environment only: BRAIN_API_KEY, else ANTHROPIC_API_KEY."""
+    return os.environ.get("BRAIN_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or ""
 
 
 def _command(name="claude"):
@@ -83,7 +89,13 @@ def _log_usage(root, model, usage, provider="claude"):
         f.write(json.dumps(row) + "\n")
 
 
-def _claude(prompt, root, env, model, effort, timeout):
+def _claude(prompt, root, env, model, effort, timeout, name="claude"):
+    env = {k: v for k, v in env.items() if k != "ANTHROPIC_API_KEY"}
+    if name == "api":
+        key = api_key()
+        if not key:
+            raise _Skip("api: no API key (set BRAIN_API_KEY or ANTHROPIC_API_KEY)")
+        env["ANTHROPIC_API_KEY"] = key
     settings = json.dumps({"permissions": {"deny": [f"Read({path})" for path in _DENY]}})
     run = _exec(
         "claude",
@@ -97,14 +109,14 @@ def _claude(prompt, root, env, model, effort, timeout):
     subtype = (result.get("subtype") or "missing subtype") if result else "no result line"
     if run.returncode or subtype != "success" or (result or {}).get("is_error"):
         text = str((result or {}).get("result") or "")
-        if _LIMIT.search(text):
-            raise _Skip(f"claude: {text}")
+        if _LIMIT.search(text) or (name == "api" and _CREDIT.search(text)):
+            raise _Skip(f"{name}: {text}")
         if run.returncode:
-            raise RuntimeError(f"claude: {subtype} (exit {run.returncode})")
-        raise RuntimeError(f"claude: {subtype}" + (" (is_error)" if subtype == "success" else ""))
+            raise RuntimeError(f"{name}: {subtype} (exit {run.returncode})")
+        raise RuntimeError(f"{name}: {subtype}" + (" (is_error)" if subtype == "success" else ""))
     reply = result.get("result")
     if not isinstance(reply, str):
-        raise RuntimeError("claude: success (missing result text)")
+        raise RuntimeError(f"{name}: success (missing result text)")
     return reply, model, result.get("usage") or {}
 
 
@@ -169,9 +181,9 @@ def _codex(prompt, root, env, model, effort, timeout, cfg):
 
 
 def _order(cfg):
-    names = [n for n in cfg.get("llm") or ["claude", "codex"] if n in ("claude", "codex")]
+    names = [n for n in cfg.get("llm") or ["claude", "codex"] if n in ("api", "claude", "codex")]
     first = os.environ.get("BRAIN_PROVIDER")
-    if first in ("claude", "codex"):
+    if first in ("api", "claude", "codex"):
         names = [first] + [n for n in names if n != first]
     return names or ["claude", "codex"]
 
@@ -193,8 +205,8 @@ def ask(task, files=(), model="sonnet", effort="medium", timeout=1800) -> str:
     skipped = []
     for name in _order(cfg):
         try:
-            if name == "claude":
-                reply, used, usage = _claude(prompt, root, env, model, effort, timeout)
+            if name in ("api", "claude"):
+                reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name)
             else:
                 reply, used, usage = _codex(prompt, root, env, model, effort, timeout, cfg)
         except _Skip as e:

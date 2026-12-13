@@ -44,8 +44,8 @@ def read_answers(path):
                 entry[field] = answer_text(entry.get(field), f"{key}.{field}")
     llm = answers.get("llm")
     if llm is not None and (not isinstance(llm, list) or not llm or len(set(llm)) != len(llm)
-                            or any(x not in ("claude", "codex") for x in llm)):
-        raise ValueError("llm must be a non-empty list of claude and/or codex, most preferred first")
+                            or any(x not in ("api", "claude", "codex") for x in llm)):
+        raise ValueError("llm must be a non-empty list of api, claude and/or codex, most preferred first")
     for key in ("analytics", "statusline"):
         answers.setdefault(key, False)
         if not isinstance(answers[key], bool):
@@ -78,7 +78,7 @@ def skeleton(folder, answers, profile="me"):
         providers = answers.get("llm") or ["claude"]
         if "codex" in providers:
             seed(folder / "AGENTS.md", text)
-        if "claude" in providers:
+        if "claude" in providers or "api" in providers:
             seed(folder / "CLAUDE.md", "@AGENTS.md\n" if "codex" in providers else text)
     name = answers["name"]
     page = profile
