@@ -30,7 +30,8 @@ class Gate(unittest.TestCase):
             os.utime(lock, (t, t))
         if conf:
             (root / "brain.json").write_text(json.dumps(conf), encoding="utf-8")
-        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": now})
+        home = str(root / "home")
+        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": now, "HOME": home, "USERPROFILE": home})
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout.strip()
 
@@ -72,7 +73,7 @@ class Gate(unittest.TestCase):
     # Quota rule: with fresh limit data, spend the 5h window that is about to reset.
     def test_window_resets_soon_with_room_starts_full(self):
         out = self.decide("2026-11-04T09:00", last="2026-11-03T05:00", limits=(40, "2026-11-04T09:45"))
-        self.assertEqual(out, "start full")
+        self.assertEqual(out, "start full claude")
 
     def test_window_resets_late_waits(self):
         out = self.decide("2026-11-04T09:00", last="2026-11-03T05:00", limits=(40, "2026-11-04T12:00"))
@@ -86,7 +87,7 @@ class Gate(unittest.TestCase):
     def test_job_cost_from_conf(self):
         out = self.decide("2026-11-04T09:00", last="2026-11-03T05:00", limits=(90, "2026-11-04T09:30"),
                           conf={"nightly_cost_pct": 5})
-        self.assertEqual(out, "start full")
+        self.assertEqual(out, "start full claude")
 
     def test_overdue_36h_starts_light_even_without_quota_moment(self):
         out = self.decide("2026-11-05T09:00", last="2026-11-03T20:00", limits=(40, "2026-11-05T12:00"))

@@ -1,0 +1,105 @@
+"""Run gate with the ChatGPT plan: Codex 5h quota from rollout files picks the provider for a full nightly run."""
+import json
+import unittest
+from datetime import datetime, timezone
+
+from helpers import run, temp_root
+
+NOW = "2026-11-04T09:00"
+LAST = "2026-11-03T05:00"
+
+
+def ep(s):
+    return int(datetime.fromisoformat(s).timestamp())
+
+
+def iso_utc(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+class GateCodex(unittest.TestCase):
+    def decide(self, llm=None, codex=None, claude=None, conf=None):
+        """codex/claude: (used_percent, resets_at local ISO[, snapshot time local ISO])."""
+        d, root = temp_root()
+        self.addCleanup(d.cleanup)
+        state, home = root / ".state", root / "home"
+        state.mkdir()
+        state.joinpath("nightly.json").write_text(json.dumps({"last_success": ep(LAST)}), encoding="utf-8")
+        if claude:
+            snap = {"t": ep(claude[2] if len(claude) > 2 else NOW),
+                    "five_hour": {"used_percentage": claude[0], "resets_at": ep(claude[1])}}
+            state.joinpath("limits.jsonl").write_text(json.dumps(snap) + "\n", encoding="utf-8")
+        if codex:
+            day = home / ".codex" / "sessions" / "2026" / "11" / "04"
+            day.mkdir(parents=True)
+            t = ep(codex[2] if len(codex) > 2 else NOW)
+            rows = [
+                {"type": "session_meta", "timestamp": iso_utc(t - 600), "payload": {"id": "c1", "originator": "codex_cli_rs"}},
+                {"type": "event_msg", "timestamp": iso_utc(t - 300), "payload": {"type": "token_count", "rate_limits": {
+                    "primary": {"used_percent": 99, "window_minutes": 300, "resets_at": ep(codex[1])}}}},
+                {"type": "event_msg", "timestamp": iso_utc(t), "payload": {"type": "token_count", "rate_limits": {
+                    "primary": {"used_percent": codex[0], "window_minutes": 300, "resets_at": ep(codex[1])},
+                    "secondary": {"used_percent": 10, "window_minutes": 10080, "resets_at": ep(codex[1]) + 86400},
+                    "plan_type": "plus"}}},
+            ]
+            day.joinpath("rollout-2026-11-04T08-50-00-c1.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        values = {**({"llm": llm} if llm is not None else {}), **(conf or {})}
+        if values:
+            root.joinpath("brain.json").write_text(json.dumps(values), encoding="utf-8")
+        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": NOW, "HOME": str(home), "USERPROFILE": str(home)})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stderr, "")
+        return r.stdout.strip()
+
+    def test_codex_window_resets_soon_starts_full_on_codex(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(40, "2026-11-04T09:30")), "start full codex")
+
+    def test_codex_window_resets_late_waits(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(40, "2026-11-04T12:00")), "skip waiting for quota")
+
+    def test_codex_window_too_full_waits(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(90, "2026-11-04T09:30")), "skip waiting for quota")
+
+    def test_codex_cost_from_conf(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(90, "2026-11-04T09:30"), conf={"nightly_cost_pct": 5}),
+                         "start full codex")
+
+    def test_stale_codex_snapshot_counts_as_no_data(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(40, "2026-11-04T09:30", "2026-11-04T08:30")), "start light")
+
+    def test_codex_used_when_claude_must_wait(self):
+        out = self.decide(llm=["claude", "codex"], claude=(40, "2026-11-04T12:00"), codex=(40, "2026-11-04T09:30"))
+        self.assertEqual(out, "start full codex")
+
+    def test_both_ready_follows_conf_order(self):
+        both = {"claude": (40, "2026-11-04T09:30"), "codex": (40, "2026-11-04T09:30")}
+        self.assertEqual(self.decide(llm=["codex", "claude"], **both), "start full codex")
+        self.assertEqual(self.decide(llm=["claude", "codex"], **both), "start full claude")
+
+    def test_default_order_considers_codex(self):
+        self.assertEqual(self.decide(codex=(40, "2026-11-04T09:30")), "start full codex")
+
+    def test_provider_not_in_llm_is_ignored(self):
+        self.assertEqual(self.decide(llm=["claude"], codex=(40, "2026-11-04T09:30")), "start light")
+
+    def test_waits_when_one_provider_has_data_but_no_room(self):
+        out = self.decide(llm=["claude", "codex"], claude=(40, "2026-11-04T12:00"))
+        self.assertEqual(out, "skip waiting for quota")
+
+
+class LaunchProvider(unittest.TestCase):
+    def test_launch_passes_provider_to_nightly(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from brainkit import gate
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(gate.subprocess, "Popen") as popen:
+            gate.launch(Path(d) / ".state", "full", "codex")
+        call = popen.call_args
+        self.assertEqual(call.args[0][-2:], ["--mode", "full"])
+        self.assertEqual(call.kwargs["env"]["BRAIN_PROVIDER"], "codex")
+
+
+if __name__ == "__main__":
+    unittest.main()
