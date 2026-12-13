@@ -154,6 +154,30 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.folder.exists())
         self.assertFalse((self.home / ".brain-kit.json").exists())
 
+    def test_llm_order_saved_and_instructions_per_agent(self):
+        self.setup_(llm=["codex", "claude"])
+        conf = json.loads((self.folder / "brain.json").read_text(encoding="utf-8"))
+        self.assertEqual(conf["llm"], ["codex", "claude"])
+        self.assertIn("`brain` skill", (self.folder / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertEqual((self.folder / "CLAUDE.md").read_text(encoding="utf-8"), "@AGENTS.md\n")
+
+    def test_codex_only_gets_agents_md_only(self):
+        self.setup_(llm=["codex"])
+        self.assertTrue((self.folder / "AGENTS.md").is_file())
+        self.assertFalse((self.folder / "CLAUDE.md").exists())
+
+    def test_claude_only_keeps_claude_md(self):
+        self.setup_(llm=["claude"])
+        self.assertIn("`brain` skill", (self.folder / "CLAUDE.md").read_text(encoding="utf-8"))
+        self.assertFalse((self.folder / "AGENTS.md").exists())
+
+    def test_bad_llm_rejected(self):
+        for bad in (["gemini"], [], ["codex", "codex"], "codex"):
+            f = self.home / "answers.json"
+            f.write_text(json.dumps({**ANSWERS, "folder": str(self.folder), "llm": bad}), encoding="utf-8")
+            self.assertNotEqual(run("setup", "--answers", str(f), env=self.env).returncode, 0, bad)
+        self.assertFalse(self.folder.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
