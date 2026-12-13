@@ -91,7 +91,7 @@ def decide(base, state, current):
     cost = settings.get("nightly_cost_pct", DEFAULT_COST)
     seen = False
     for provider in settings.get("llm") or ["claude", "codex"]:
-        if provider == "api" and api_key():
+        if provider == "api" and api_key(settings):
             return "start full api"
         limit = latest_limit(state, stamp) if provider == "claude" else codex_limit(stamp) if provider == "codex" else None
         if not limit:

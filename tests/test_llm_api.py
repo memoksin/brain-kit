@@ -1,5 +1,7 @@
 """LLM boundary with the `api` provider: Claude through an Anthropic API key, tried before the plans when listed first."""
 import json
+import os
+import sys
 import unittest
 from pathlib import Path
 
@@ -96,6 +98,20 @@ class LlmApi(unittest.TestCase):
         self.call()
         log = rows(self.root / ".state" / "usage.jsonl")
         self.assertEqual(log[0]["provider"], "api")
+
+    @unittest.skipUnless(sys.platform == "darwin", "Keychain lookup is macOS only")
+    def test_keychain_item_from_conf(self):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "security"
+        fake.write_text('#!/bin/sh\n[ "$3" = "brain-test-item" ] && [ "$4" = "-w" ] && echo sk-from-keychain\n',
+                        encoding="utf-8")
+        fake.chmod(0o755)
+        self.conf(llm=["api"], api_keychain="brain-test-item")
+        r = self.call(env={"BRAIN_API_KEY": "", "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(rows(self.claude_log)[0]["env"].get("ANTHROPIC_API_KEY"), "sk-from-keychain")
+        self.assertNotIn("sk-from-keychain", r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

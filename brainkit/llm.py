@@ -36,9 +36,18 @@ class _Skip(Exception):
     """Provider unavailable (CLI missing or out of quota): try the next one."""
 
 
-def api_key():
-    """Anthropic API key from the environment only: BRAIN_API_KEY, else ANTHROPIC_API_KEY."""
-    return os.environ.get("BRAIN_API_KEY") or os.environ.get("ANTHROPIC_API_KEY") or ""
+def api_key(cfg=None):
+    """Anthropic API key: BRAIN_API_KEY, ANTHROPIC_API_KEY, then the macOS Keychain item named by `api_keychain`."""
+    key = os.environ.get("BRAIN_API_KEY") or os.environ.get("ANTHROPIC_API_KEY")
+    name = (cfg or {}).get("api_keychain")
+    if key or not isinstance(name, str) or not name or sys.platform != "darwin":
+        return key or ""
+    try:
+        run = subprocess.run(["security", "find-generic-password", "-s", name, "-w"],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return run.stdout.strip() if run.returncode == 0 else ""
 
 
 def _command(name="claude"):
@@ -89,12 +98,12 @@ def _log_usage(root, model, usage, provider="claude"):
         f.write(json.dumps(row) + "\n")
 
 
-def _claude(prompt, root, env, model, effort, timeout, name="claude"):
+def _claude(prompt, root, env, model, effort, timeout, name="claude", cfg=None):
     env = {k: v for k, v in env.items() if k != "ANTHROPIC_API_KEY"}
     if name == "api":
-        key = api_key()
+        key = api_key(cfg)
         if not key:
-            raise _Skip("api: no API key (set BRAIN_API_KEY or ANTHROPIC_API_KEY)")
+            raise _Skip("api: no API key (set BRAIN_API_KEY, ANTHROPIC_API_KEY or api_keychain)")
         env["ANTHROPIC_API_KEY"] = key
     settings = json.dumps({"permissions": {"deny": [f"Read({path})" for path in _DENY]}})
     run = _exec(
@@ -206,7 +215,7 @@ def ask(task, files=(), model="sonnet", effort="medium", timeout=1800) -> str:
     for name in _order(cfg):
         try:
             if name in ("api", "claude"):
-                reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name)
+                reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name, cfg)
             else:
                 reply, used, usage = _codex(prompt, root, env, model, effort, timeout, cfg)
         except _Skip as e:
