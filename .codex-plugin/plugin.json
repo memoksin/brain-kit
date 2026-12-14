@@ -1,6 +1,6 @@
 {
   "name": "brain-kit",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Second brain for coding-agent users: harvests sessions into a Markdown wiki and feeds it back to agents",
   "author": {
     "name": "Mehmet Yiğit Keskin"
@@ -8,7 +8,12 @@
   "homepage": "https://github.com/memoksin/brain-kit",
   "repository": "https://github.com/memoksin/brain-kit",
   "license": "MIT",
-  "keywords": ["second-brain", "wiki", "memory", "sessions"],
+  "keywords": [
+    "second-brain",
+    "wiki",
+    "memory",
+    "sessions"
+  ],
   "skills": "./skills/",
   "hooks": "./hooks/codex-hooks.json",
   "interface": {
@@ -17,8 +22,15 @@
     "longDescription": "Harvests your agent sessions into a Markdown wiki and feeds it back to the agent at session start, with gate hooks.",
     "developerName": "Mehmet Yiğit Keskin",
     "category": "Productivity",
-    "capabilities": ["Instructions", "Lifecycle hooks"],
+    "capabilities": [
+      "Instructions",
+      "Lifecycle hooks"
+    ],
     "websiteURL": "https://github.com/memoksin/brain-kit",
-    "defaultPrompt": ["Show my brain status.", "Search my brain for this topic.", "Review what my brain learned lately."]
+    "defaultPrompt": [
+      "Show my brain status.",
+      "Search my brain for this topic.",
+      "Review what my brain learned lately."
+    ]
   }
 }
