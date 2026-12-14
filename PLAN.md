@@ -30,10 +30,13 @@ Model tier and effort per job come from `brain.conf`. Tests replace the executab
 
 ## Scheduling: no OS scheduler, spend quota that would expire
 
-`brainkit gate` runs from the SessionStart and Stop hooks (cheap: reads `.state/` only). It starts `brainkit nightly` detached when the day's run is due (first run after 02:00 local) and no lock is held, and the moment is right:
+`brainkit gate` runs from the SessionStart and Stop hooks (cheap: reads `.state/` only). It starts at most one capped `brainkit nightly` run per 5h window, never in the window's first hour:
 
-1. Limit data present (`.state/limits.jsonl`, from the statusline wrapper): start when the current 5h window resets within 60 min and `used_percentage` leaves room for the job (estimated from past runs in `.state/usage.jsonl`). This quota would expire unused anyway; the user's next window starts fresh.
-2. No limit data, or the run is overdue 36h+: start at SessionStart in light mode (batch cap from `brain.conf`).
+1. Budget: every LLM call goes through `llm.ask`, which logs each attempt to `.state/spend.jsonl` in Sonnet-equivalent units and refuses a call past the run cap. Cap per run = `nightly_window_pct` (3) × learned units per 1% of the window; per week = `nightly_week_pct` (10) × `nightly_week_windows` (4.5) × the same. Units per 1% are learned from the run's own spend vs. the plan's `rate_limit_event` deltas (`.state/calibration.json`).
+2. Limit data present (`.state/limits.jsonl`, written by `llm.ask` from `claude -p` rate-limit events, by the statusline, or Codex rollouts): start in a quiet hour (`quiet_hours`, learned from the user's hourly activity) or when the window resets within 60 min, while `used_percentage` + 3 ≤ `nightly_max_used` (90).
+3. No limit data: a light run (a third of the cap) in a quiet hour or when the last success is 20h+ old.
+
+A run that hits its cap stops, keeps the unharvested sessions in `.patches/nightly/pending/`, and the next window picks them up. A malformed harvest report gets one small repair call, never a resend of the batch.
 
 On Pro, setup recommends the statusline wrapper for this reason (local data, same consent text). Same code on macOS and Windows.
 

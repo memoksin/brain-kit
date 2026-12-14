@@ -94,6 +94,40 @@ def codex_facts(user_home, start, end):
     return {"tokens": {"total": total}, "limits": limits}
 
 
+def quiet_hours(user_home, current, days=14, count=5):
+    """The `count` local hours with the least session activity (Claude assistant usage, Codex token_count) in the last `days`."""
+    end = current.timestamp()
+    start = end - days * 86400
+    load = [0] * 24
+
+    def add(t, tokens):
+        if t is not None and start <= t <= end:
+            load[datetime.fromtimestamp(t).hour] += tokens
+
+    for path in visible_files(user_home / ".claude/projects", ".jsonl"):
+        try:
+            if path.stat().st_mtime < start:
+                continue
+        except OSError:
+            continue
+        for row in log_rows(path):
+            if row.get("type") == "assistant":
+                usage = mapping(mapping(row.get("message")).get("usage"))
+                add(stamp(row.get("timestamp")), (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0))
+    for _, _, rows in codex_rollouts(user_home, start):
+        before = 0
+        for row in rows:
+            payload = mapping(row.get("payload"))
+            if row.get("type") != "event_msg" or payload.get("type") != "token_count":
+                continue
+            total = mapping(mapping(payload.get("info")).get("total_token_usage")).get("total_tokens")
+            if isinstance(total, (int, float)):
+                add(stamp(row.get("timestamp")), max(0, total - before))
+                before = max(before, total)
+    # Ties go to the hours after 02:00.
+    return sorted(range(24), key=lambda h: (load[h], (h - 2) % 24))[:count]
+
+
 def claude_limits(state, start, end):
     latest, latest_t, max_five = None, start, None
     for row in log_rows(state / "limits.jsonl"):

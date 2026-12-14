@@ -53,6 +53,8 @@ def main(argv) -> int:
             raise
         err.write_text("", encoding="utf-8", newline="\n")
         patch.write_text(consolidate.FENCES.sub("", reply), encoding="utf-8", newline="\n")
+    except llm.BudgetExceeded:
+        raise
     except (merge.MergeError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         print(f"ingest-one: {e}", file=sys.stderr)
         return 1

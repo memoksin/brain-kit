@@ -96,16 +96,166 @@ class Nightly(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.state()["items"], 1)
 
-    def test_bad_report_fails_without_side_effects(self):
+    def test_bad_report_is_repaired_not_resent(self):
+        # A malformed report costs one small repair call, never a second pass over the session text.
         self.session()
-        self.reply({"Harvest the inlined session files": "### only one\n- no DONE line\n"})
+        self.reply({"Harvest the inlined session files": "Here you go:\n### Widgets need Windows\n- kind: lesson\n",
+                    "Repair the harvest report": REPORT, "Write the summary": DIGEST,
+                    "Make the wiki patch": json.dumps(PATCH)})
         r = self.nightly()
-        self.assertNotEqual(r.returncode, 0)
-        self.assertFalse((self.root / "inbox/journal").exists() and any((self.root / "inbox/journal").iterdir()))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 1, "no resend")
+        repair = [p for p in self.prompts() if "Repair the harvest report" in p]
+        self.assertEqual(len(repair), 1)
+        self.assertIn("Here you go:", repair[0])
+        self.assertNotIn("Widget'lar Windows'ta", repair[0], "the session text is not sent again")
+        self.assertIn("### Widgets need Windows", (self.root / "inbox/journal/2026-11-21.md").read_text(encoding="utf-8"))
+
+    def test_unrepairable_batch_waits_as_pending(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": "### only one\n- no DONE line\n",
+                    "Repair the harvest report": "still not a report"})
+        r = self.nightly()
+        self.assertNotEqual(r.returncode, 0, "no batch succeeded")
         self.assertNotIn("last_success", self.state())
+        self.assertFalse((self.root / "inbox/journal").exists() and any((self.root / "inbox/journal").iterdir()))
         self.assertFalse((self.root / ".state/nightly.lock").exists())
-        self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 2, "one retry")
+        self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 1)
+        self.assertTrue((self.root / ".patches/nightly/pending" / TXT).is_file(), "kept for the next run")
+        self.assertTrue(any(self.root.glob(".patches/nightly/2*/batch-1.bad.md")), "bad reply kept for diagnosis")
         self.assertTrue(self.notes.is_file(), "the user is told")
+
+    def test_pending_session_is_harvested_by_the_next_run(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": "nope", "Repair the harvest report": "nope"})
+        self.nightly()
+        self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
+                    "Make the wiki patch": json.dumps(PATCH)})
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        before = len(self.prompts())
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        harvest = [p for p in self.prompts()[before:] if "Harvest the inlined" in p]
+        self.assertEqual(len(harvest), 1)
+        self.assertEqual(harvest[0].count("Widget'lar Windows'ta"), 1, "pending and rescanned copies are not doubled")
+        self.assertFalse((self.root / ".patches/nightly/pending" / TXT).exists())
+        self.assertEqual(self.state().get("pending", 0), 0)
+
+    def test_session_failing_twice_is_dropped(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": "nope", "Repair the harvest report": "nope"})
+        self.nightly()
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        r = self.nightly()
+        self.assertFalse((self.root / ".patches/nightly/pending" / TXT).exists())
+        self.assertIn(TXT, r.stderr, "the drop is logged")
+
+    def test_pending_older_than_a_week_is_dropped(self):
+        old = self.root / ".patches/nightly/pending/2026-11-10-Developer-old-aaaa1111.txt"
+        old.parent.mkdir(parents=True)
+        old.write_text("# old | 2026-11-10 | aaaa1111\n# \n\nUSER: eski iş\n", encoding="utf-8")
+        self.session()
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(any("eski iş" in p for p in self.prompts()))
+        self.assertFalse(old.exists())
+
+    # Budget: a run stops before it passes its cap and resumes in a later window.
+    def test_budget_stops_the_run_and_keeps_the_rest_pending(self):
+        self.session()
+        self.conf({"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10})
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(any("Harvest the inlined" in p for p in self.prompts()))
+        s = self.state()
+        self.assertTrue(s["partial"])
+        self.assertEqual(s["pending"], 1)
+        self.assertEqual(s["last_start"], int(datetime.fromisoformat(NOW).timestamp()))
+        self.assertTrue((self.root / ".patches/nightly/pending" / TXT).is_file())
+        self.conf({"name": "Ayşe", "language": "en"})
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertTrue(any("Widget'lar Windows'ta" in p for p in self.prompts()))
+
+    def test_harvest_is_cheap(self):
+        self.session()
+        (self.root / "inbox/open.md").write_text(
+            "- [demo] 2026-11-20 Fix the widget :: long private detail about the widget fix\n", encoding="utf-8")
+        self.nightly()
+        calls = [json.loads(l) for l in self.calls.read_text(encoding="utf-8").splitlines()]
+        harvest = next(c for c in calls if "Harvest the inlined" in c["stdin"])
+        argv = harvest["argv"]
+        pairs = {argv[i]: argv[i + 1] for i in range(len(argv) - 1) if argv[i].startswith("--")}
+        self.assertEqual(pairs["--tools"], "", "files are inlined, so no tool turns")
+        self.assertEqual(pairs["--model"], "haiku")
+        self.assertIn("Fix the widget", harvest["stdin"])
+        self.assertNotIn("long private detail", harvest["stdin"], "open work goes in as titles only")
+
+    def test_harvest_model_from_conf(self):
+        self.session()
+        self.conf({"name": "Ayşe", "language": "en", "harvest_model": "sonnet"})
+        self.nightly()
+        calls = [json.loads(l) for l in self.calls.read_text(encoding="utf-8").splitlines()]
+        argv = next(c for c in calls if "Harvest the inlined" in c["stdin"])["argv"]
+        self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
+
+    def test_long_session_is_trimmed(self):
+        t = datetime.fromisoformat(NOW) - timedelta(hours=2)
+        ts = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        p = self.home / ".claude/projects/-Users-ayse-Developer-demo" / f"{SID}.jsonl"
+        p.parent.mkdir(parents=True)
+        rows = [{"type": "user", "uuid": f"u{i}", "timestamp": ts, "entrypoint": "cli",
+                 "message": {"role": "user", "content": f"soru {i} " + "ğüşıöç" * 230}} for i in range(60)]
+        rows.append({"type": "user", "uuid": "last", "timestamp": ts, "entrypoint": "cli",
+                     "message": {"role": "user", "content": "SON KARAR: widget kalsın"}})
+        p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        os.utime(p, (t.timestamp(), t.timestamp()))
+        self.nightly()
+        harvest = next(p for p in self.prompts() if "Harvest the inlined" in p)
+        self.assertLess(len(harvest.encode("utf-8")), 45_000, "a session is capped near 30 KB")
+        self.assertIn("soru 0 ", harvest, "the start is kept")
+        self.assertIn("SON KARAR: widget kalsın", harvest, "the end, where decisions land, is kept")
+        self.assertIn("bytes cut", harvest)
+
+    def test_newest_sessions_go_first(self):
+        from unittest import mock
+        from brainkit import nightly
+        d = self.root / "texts"
+        d.mkdir()
+        for name in ("2026-11-19-a-1.txt", "2026-11-21-c-3.txt", "2026-11-20-b-2.txt"):
+            (d / name).write_text("USER: " + "y" * 100 + "\n", encoding="utf-8")
+        with mock.patch.object(nightly, "BATCH_BYTES", 150):
+            order = [p.name for batch, _ in nightly.batches(d) for p in batch]
+        self.assertEqual(order, ["2026-11-21-c-3.txt", "2026-11-20-b-2.txt", "2026-11-19-a-1.txt"])
+
+    def test_run_learns_the_plan_size_and_quiet_hours(self):
+        self.session()
+        seq = self.root.parent / "limits.json"
+        seq.write_text(json.dumps([{"five_hour": {"utilization": u, "resetsAt": 1795000000}} for u in (0.10, 0.12, 0.15)]),
+                       encoding="utf-8")
+        self.env["FAKE_CLAUDE_LIMITS_SEQ"] = str(seq)
+        # Busy at 02:00, 03:00 and 08:00 local on earlier days: the quiet hours must move off the default.
+        busy = self.home / ".claude/projects/-Users-ayse-Developer-busy" / "bbbb0000-0000-0000-0000-000000000002.jsonl"
+        busy.parent.mkdir(parents=True)
+        rows = []
+        for day in (2, 3, 4):
+            for hour in (2, 3, 8):
+                local = datetime.fromisoformat(NOW).replace(hour=hour) - timedelta(days=day)
+                ts = local.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+                rows.append({"type": "assistant", "uuid": f"a{day}{hour}", "timestamp": ts,
+                             "message": {"role": "assistant", "model": "claude-sonnet-5-5", "content": "ok",
+                                         "usage": {"input_tokens": 5000, "output_tokens": 500}}})
+        busy.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        samples = json.loads((self.root / ".state/calibration.json").read_text(encoding="utf-8"))["claude"]
+        self.assertEqual(len(samples), 1)
+        self.assertGreater(samples[0], 0)
+        quiet = self.state()["quiet_hours"]
+        self.assertEqual(len(quiet), 5)
+        for hour in (2, 3, 8):
+            self.assertNotIn(hour, quiet, f"{hour}:00 was busy")
+        self.assertTrue(all(0 <= h < 24 for h in quiet))
 
     def test_miscounted_header_is_normalized(self):
         self.session()
@@ -118,7 +268,8 @@ class Nightly(unittest.TestCase):
 
     def test_claimed_items_without_blocks_fail(self):
         self.session()
-        self.reply({"Harvest the inlined session files": "DONE harvest: 3 items from 1 files\n"})
+        self.reply({"Harvest the inlined session files": "DONE harvest: 3 items from 1 files\n",
+                    "Repair the harvest report": "DONE harvest: 3 items from 1 files\n"})
         self.assertNotEqual(self.nightly().returncode, 0)
 
     def test_failed_run_records_attempt_and_success_clears_it(self):
@@ -153,6 +304,8 @@ class Nightly(unittest.TestCase):
         r = self.nightly("--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("sessions: 1, batches: 1", r.stdout)
+        self.assertRegex(r.stdout, r"estimate: [0-9]+ units")
+        self.assertRegex(r.stdout, r"cap: [0-9]+ units")
         self.assertEqual(self.prompts(), [])
         self.assertFalse((self.root / ".state/nightly.json").exists())
 
