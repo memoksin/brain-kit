@@ -29,6 +29,14 @@ class Budget(unittest.TestCase):
                  "cache_read_input_tokens": 3000}
         self.assertEqual(budget.units(usage), 1000 + 500 + 5 * 200 + 300)
 
+    def test_units_scale_with_the_model_price_tier(self):
+        usage = {"input_tokens": 3000, "output_tokens": 600}
+        self.assertEqual(budget.units(usage, "claude-sonnet-5-5"), 6000)
+        self.assertEqual(budget.units(usage, "haiku"), 2000)
+        self.assertEqual(budget.units(usage, "gpt-9-luna"), 2000)
+        self.assertEqual(budget.units(usage, "opus"), 10000)
+        self.assertEqual(budget.units(usage, "gpt-9-astra"), 10000)
+
     def test_units_of_empty_usage_is_zero(self):
         self.assertEqual(budget.units({}), 0)
         self.assertEqual(budget.units(None), 0)

@@ -10,9 +10,10 @@ from helpers import temp_root
 
 HERE = Path(__file__).resolve().parent
 MODELS = {"models": [{"slug": "gpt-9-luna", "visibility": "list"}, {"slug": "gpt-9-sol", "visibility": "list"}]}
-FAKE_USAGE_UNITS = budget.units({"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 3000,
-                                 "cache_creation_input_tokens": 50})
-CODEX_USAGE_UNITS = budget.units({"input_tokens": 400, "output_tokens": 30, "cache_read_input_tokens": 600})
+FAKE_USAGE = {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 3000, "cache_creation_input_tokens": 50}
+FAKE_USAGE_UNITS = budget.units(FAKE_USAGE)  # sonnet: weight 1
+HAIKU_USAGE_UNITS = budget.units(FAKE_USAGE, "haiku")
+CODEX_USAGE_UNITS = budget.units({"input_tokens": 400, "output_tokens": 30, "cache_read_input_tokens": 600}, "gpt-9-luna")
 
 
 class LlmBudget(unittest.TestCase):
@@ -56,9 +57,9 @@ class LlmBudget(unittest.TestCase):
         rows = self.rows("spend.jsonl")
         self.assertEqual(len(rows), 1)
         self.assertEqual({k: rows[0][k] for k in ("provider", "model", "units", "ok")},
-                         {"provider": "claude", "model": "haiku", "units": FAKE_USAGE_UNITS, "ok": True})
+                         {"provider": "claude", "model": "haiku", "units": HAIKU_USAGE_UNITS, "ok": True})
         self.assertFalse((self.state / "usage.jsonl").exists())
-        self.assertEqual(llm.spent(), FAKE_USAGE_UNITS)
+        self.assertEqual(llm.spent(), HAIKU_USAGE_UNITS)
 
     def test_failed_attempt_is_logged_with_its_usage(self):
         self.conf(llm=["claude"], analytics=True)
@@ -107,7 +108,8 @@ class LlmBudget(unittest.TestCase):
 
     def test_budget_counts_what_was_spent(self):
         self.conf(llm=["codex"])
-        llm.set_budget(CODEX_USAGE_UNITS + 2)  # "Hi again." is 9 bytes: estimate 3.
+        llm.set_budget(budget.units({"input_tokens": 400, "output_tokens": 30, "cache_read_input_tokens": 600}) + 2)
+        # Default model sonnet maps to gpt-9-sol (weight 1); "Hi again." is 9 bytes: estimate 3.
         llm.ask("Hi.")
         with self.assertRaises(llm.BudgetExceeded):
             llm.ask("Hi again.")

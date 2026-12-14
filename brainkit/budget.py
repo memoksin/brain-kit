@@ -11,11 +11,17 @@ MIN_DELTA_PCT = 2  # Limits report whole percents; a smaller delta is mostly rou
 WEEK = 7 * 86400
 
 
-def units(usage):
-    """Weighted tokens: output costs about 5x input on every plan; cache reads about a tenth."""
+# Plan limits follow the model's price tier: Haiku/Luna ~1/3 of Sonnet/Sol, Opus/Astra ~5/3.
+TIERS = (("haiku", 1 / 3), ("luna", 1 / 3), ("opus", 5 / 3), ("astra", 5 / 3))
+
+
+def units(usage, model=None):
+    """Sonnet-equivalent weighted tokens: output costs about 5x input; cache reads about a tenth."""
     usage = usage if isinstance(usage, dict) else {}
-    return ((usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0)
-            + 5 * (usage.get("output_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0) // 10)
+    raw = ((usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0)
+           + 5 * (usage.get("output_tokens") or 0) + (usage.get("cache_read_input_tokens") or 0) // 10)
+    weight = next((w for name, w in TIERS if name in str(model or "").lower()), 1)
+    return round(raw * weight)
 
 
 def spent(state, since):

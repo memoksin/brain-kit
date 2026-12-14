@@ -122,7 +122,7 @@ def _record(root, cfg, provider, model, usage, ok):
         "input": (usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0),
         "output": usage.get("output_tokens") or 0,
         "cache_read": usage.get("cache_read_input_tokens") or 0,
-        "units": budget.units(usage), "ok": ok,
+        "units": budget.units(usage, model), "ok": ok,
     }
     _spent += row["units"]
     _append(root, "spend.jsonl", row)
