@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import common
+from . import budget, common
 
 _SESSION_ENV = (
     "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION",
@@ -30,6 +30,28 @@ _ROLE = (
 _LIMIT = re.compile(r"usage limit|rate limit|quota", re.I)
 _CREDIT = re.compile(r"credit balance|billing", re.I)
 _TIERS = {"haiku": "luna", "sonnet": "sol", "opus": "astra"}
+
+
+class BudgetExceeded(RuntimeError):
+    """The next call would push this process past its spend budget."""
+
+
+_budget = None
+_spent = 0
+_limits = None
+
+
+def set_budget(units_or_none):
+    global _budget, _spent
+    _budget, _spent = units_or_none, 0
+
+
+def spent():
+    return _spent
+
+
+def limits():
+    return _limits
 
 
 class _Skip(Exception):
@@ -85,20 +107,52 @@ def _result(stdout):
     return None
 
 
-def _log_usage(root, model, usage, provider="claude"):
-    path = root / ".state" / "usage.jsonl"
-    row = {
-        "t": int(common.now().timestamp()), "source": "brain", "provider": provider, "model": model,
-        "input": (usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0),
-        "output": usage.get("output_tokens") or 0,
-        "cache_read": usage.get("cache_read_input_tokens") or 0,
-    }
+def _append(root, name, row):
+    path = root / ".state" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(row) + "\n")
 
 
-def _claude(prompt, root, env, model, effort, timeout, name="claude", cfg=None):
+def _record(root, cfg, provider, model, usage, ok):
+    global _spent
+    usage = usage if isinstance(usage, dict) else {}
+    row = {
+        "t": int(common.now().timestamp()), "source": "brain", "provider": provider, "model": model,
+        "input": (usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0),
+        "output": usage.get("output_tokens") or 0,
+        "cache_read": usage.get("cache_read_input_tokens") or 0,
+        "units": budget.units(usage), "ok": ok,
+    }
+    _spent += row["units"]
+    _append(root, "spend.jsonl", row)
+    if cfg.get("analytics") is True:
+        _append(root, "usage.jsonl", row)
+
+
+def _plan_limits(stdout):
+    """Latest five_hour/seven_day snapshot from rate_limit_event lines, or None."""
+    snap = {}
+    for line in stdout.split("\n"):
+        try:
+            event = json.loads(line)
+            if event.get("type") != "rate_limit_event":
+                continue
+            windows = event["rate_limit_info"]["unifiedWindows"]
+        except (ValueError, AttributeError, KeyError, TypeError):
+            continue
+        for key in ("five_hour", "seven_day"):
+            w = windows.get(key) if isinstance(windows, dict) else None
+            if not isinstance(w, dict):
+                continue
+            util, reset = w.get("utilization"), w.get("resetsAt")
+            if all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (util, reset)):
+                snap[key] = {"used_percentage": round(util * 100), "resets_at": int(reset)}
+    return snap or None
+
+
+def _claude(prompt, root, env, model, effort, timeout, name="claude", cfg=None, tools=("Read",), rec=None):
+    global _limits
     env = {k: v for k, v in env.items() if k != "ANTHROPIC_API_KEY"}
     if name == "api":
         key = api_key(cfg)
@@ -110,11 +164,19 @@ def _claude(prompt, root, env, model, effort, timeout, name="claude", cfg=None):
         "claude",
         ["-p", "--safe-mode", "--settings", settings, "--model", model,
          "--effort", effort, "--output-format", "stream-json", "--verbose",
-         "--system-prompt", _ROLE, "--tools", "Read", "--permission-mode", "dontAsk",
-         "--allowedTools", "Read"],
+         "--system-prompt", _ROLE, "--tools", ",".join(tools), "--permission-mode", "dontAsk",
+         *(["--allowedTools", ",".join(tools)] if tools else [])],
         prompt, root, env, timeout,
     )
     result = _result(run.stdout)
+    if name != "api":
+        snap = _plan_limits(run.stdout)
+        if snap:
+            _limits = snap
+            _append(root, "limits.jsonl", {"t": int(common.now().timestamp()), **snap})
+    failed = bool(run.returncode or (result or {}).get("subtype") != "success" or (result or {}).get("is_error"))
+    if rec:
+        rec(model, (result or {}).get("usage"), not failed)
     subtype = (result.get("subtype") or "missing subtype") if result else "no result line"
     if run.returncode or subtype != "success" or (result or {}).get("is_error"):
         text = str((result or {}).get("result") or "")
@@ -150,7 +212,7 @@ def _codex_fs():
     return f'permissions.brain.filesystem={{{paths},":workspace_roots"={{{globs}}}}}'
 
 
-def _codex(prompt, root, env, model, effort, timeout, cfg):
+def _codex(prompt, root, env, model, effort, timeout, cfg, rec=None):
     slug = _codex_slug(model, cfg)
     args = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
             "--ignore-rules", "--disable", "hooks", "--disable", "plugins"]
@@ -175,6 +237,14 @@ def _codex(prompt, root, env, model, effort, timeout, cfg):
             usage = event.get("usage") or {}
         elif kind in ("turn.failed", "error"):
             error = (event.get("error") or event).get("message") or "failed"
+    cached = (usage or {}).get("cached_input_tokens") or 0
+    counted = {
+        "input_tokens": max(((usage or {}).get("input_tokens") or 0) - cached, 0),
+        "output_tokens": (usage or {}).get("output_tokens") or 0, "cache_read_input_tokens": cached,
+    }
+    ok = not (error is not None or run.returncode or usage is None) and isinstance(reply, str)
+    if rec:
+        rec(slug or model, counted, ok)
     if error is not None or run.returncode or usage is None:
         error = error or f"no turn.completed (exit {run.returncode})"
         if _LIMIT.search(error):
@@ -182,11 +252,7 @@ def _codex(prompt, root, env, model, effort, timeout, cfg):
         raise RuntimeError(f"codex: {error}")
     if not isinstance(reply, str):
         raise RuntimeError("codex: success (missing agent message)")
-    cached = usage.get("cached_input_tokens") or 0
-    return reply, slug or model, {
-        "input_tokens": max((usage.get("input_tokens") or 0) - cached, 0),
-        "output_tokens": usage.get("output_tokens") or 0, "cache_read_input_tokens": cached,
-    }
+    return reply, slug or model, counted
 
 
 def _order(cfg):
@@ -197,7 +263,7 @@ def _order(cfg):
     return names or ["claude", "codex"]
 
 
-def ask(task, files=(), model="sonnet", effort="medium", timeout=1800) -> str:
+def ask(task, files=(), model="sonnet", effort="medium", timeout=1800, tools=("Read",)) -> str:
     """Return the reply from the first available provider or raise. Relative file paths use the data repo."""
     root = common.root()
     parts = [task]
@@ -205,6 +271,9 @@ def ask(task, files=(), model="sonnet", effort="medium", timeout=1800) -> str:
         content = (root / file).read_text(encoding="utf-8")
         parts.append(f'\n\n<file path="{file}">\n{content}\n</file>')
     prompt = "".join(parts)
+    estimate = len(prompt.encode("utf-8")) // 3
+    if _budget is not None and _spent + estimate > _budget:
+        raise BudgetExceeded(f"budget {_budget} units: spent {_spent}, next call ~{estimate}")
 
     cfg = common.conf(root)
     env = os.environ.copy()
@@ -213,16 +282,16 @@ def ask(task, files=(), model="sonnet", effort="medium", timeout=1800) -> str:
     env["PYTHONIOENCODING"] = "utf-8"
     skipped = []
     for name in _order(cfg):
+        def rec(m, usage, ok, name=name):
+            _record(root, cfg, name, m, usage, ok)
         try:
             if name in ("api", "claude"):
-                reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name, cfg)
+                reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name, cfg, tuple(tools), rec)
             else:
-                reply, used, usage = _codex(prompt, root, env, model, effort, timeout, cfg)
+                reply, used, usage = _codex(prompt, root, env, model, effort, timeout, cfg, rec)
         except _Skip as e:
             skipped.append(str(e))
             continue
-        if cfg.get("analytics") is True:
-            _log_usage(root, used, usage, name)
         return reply
     raise RuntimeError("; ".join(skipped))
 
