@@ -72,6 +72,19 @@ class Portable(unittest.TestCase):
         r = run("recall", "kaplumbağa", root=self.root, env=self.env)
         self.assertEqual(len(r.stdout.splitlines()), 1, r.stdout)
 
+    def test_recall_skips_codex_subagents(self):
+        # Codex Desktop approval reviewers (guardian) replay the parent's whole history as USER text.
+        self.rollout("a", "11111111-aaaa", "kaplumbağa planı")
+        self.rollout("g", "33333333-cccc", "kaplumbağa guardian", source={"subagent": {"other": "guardian"}},
+                     thread_source="guardian_review", parent_thread_id="11111111-aaaa")
+        self.rollout("w", "44444444-dddd", "kaplumbağa worker", source={"subagent": {"thread_spawn": {}}},
+                     parent_thread_id="11111111-aaaa")
+        r = run("recall", "kaplumbağa", root=self.root, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("11111111", r.stdout)
+        self.assertNotIn("33333333", r.stdout)
+        self.assertNotIn("44444444", r.stdout)
+
     def test_promote_slug_from_windows_dir(self):
         # Windows cwd with backslashes must give the folder name on any OS.
         self.session("C--Users-ayse-Developer-pf-3d", sid="ffff0001-aaaa", cwd="C:\\Users\\ayse\\Developer\\pf_3d")

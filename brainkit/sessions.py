@@ -195,9 +195,15 @@ def codex_messages(rows):
                "message": {"content": parts}}
 
 
+def codex_interactive(meta):
+    # Subagent rollouts (guardian approval reviewers, spawned workers) replay the parent's history.
+    return not (meta.get("originator") == "codex_exec" or meta.get("source") == "exec"
+                or isinstance(meta.get("source"), dict) or meta.get("parent_thread_id"))
+
+
 def codex_sessions(user_home, start, out):
     for meta, mtime, rows in codex_rollouts(user_home, start, out):
-        if mtime <= start or meta.get("originator") == "codex_exec" or meta.get("source") == "exec":
+        if mtime <= start or not codex_interactive(meta):
             continue
         cwd, sid = meta.get("cwd"), meta["id"]
         if not isinstance(cwd, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", sid):

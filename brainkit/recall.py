@@ -12,7 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .common import home, root
-from .sessions import codex_messages, jsonl_rows, visible_files
+from .sessions import codex_interactive, codex_messages, jsonl_rows, visible_files
 
 HOME_PREFIX = re.compile(r"^(?:-Users|-home|[A-Za-z]--Users)-[^-]+-")
 SKIP = re.compile(r"/subagents/|-wt-|private-tmp|private-var")
@@ -103,7 +103,7 @@ def index_codex(db, path):
     meta = next((r.get("payload") for r in rows if r.get("type") == "session_meta"), None)
     if not isinstance(meta, dict) or not isinstance(meta.get("id"), str) or not meta["id"]:
         return 0, 0
-    if meta.get("originator") == "codex_exec" or meta.get("source") == "exec":
+    if not codex_interactive(meta):
         return 0, 0
     cwd = meta.get("cwd")
     proj = re.split(r"[/\\]", cwd.rstrip("/\\"))[-1].replace(" ", "-") if isinstance(cwd, str) else ""
