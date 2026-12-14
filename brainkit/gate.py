@@ -1,4 +1,11 @@
-"""Decide whether this hook should launch the daily nightly job."""
+"""Decide whether this hook should launch a nightly slice: at most one capped run per 5h window.
+
+Skips while locked, cooling down after a failure, or when the last attempt (success or start) is in the
+current window (or under 5h ago without limit data), or the weekly unit budget is spent. A provider with
+fresh limit data starts only after the window's first hour, with room under nightly_max_used, and either
+in a quiet hour or within the last hour before reset. Without data it starts a light run in a quiet hour
+or when the last success is 20h old.
+"""
 import json
 import os
 import subprocess
@@ -6,6 +13,7 @@ import sys
 
 from pathlib import Path
 
+from .budget import week_left
 from .llm import api_key
 from .common import conf, configured_root, home, now
 from .sessions import codex_rollouts
@@ -14,9 +22,11 @@ from .usage import mapping, stamp as iso_stamp
 LOCK_STALE = 6 * 3600
 LIMIT_FRESH = 15 * 60
 RESET_SOON = 60 * 60
-OVERDUE = 36 * 3600
+OVERDUE = 20 * 3600
 COOLDOWN = 6 * 3600
-DEFAULT_COST = 15
+WINDOW = 5 * 3600
+JUST_STARTED = 3600
+QUIET_HOURS = [2, 3, 4, 5, 6]
 
 
 def stamp_of(state, key):
@@ -26,6 +36,14 @@ def stamp_of(state, key):
         return None
     value = data.get(key)
     return float(value) if value not in (None, "") else None
+
+
+def stamp_list(state, key):
+    try:
+        value = json.loads((state / "nightly.json").read_text(encoding="utf-8")).get(key)
+    except FileNotFoundError:
+        return None
+    return value if isinstance(value, list) else None
 
 
 def last_success(state):
@@ -68,13 +86,7 @@ def codex_limit(stamp):
 
 def decide(base, state, current):
     stamp = current.timestamp()
-    cutoff = current.replace(hour=2, minute=0, second=0, microsecond=0).timestamp()
-    if stamp < cutoff:
-        cutoff -= 86400  # The previous cutoff in the old nightly's should_run.
     last = last_success(state)
-    if last is not None and last >= cutoff:
-        return "skip not due"
-
     failed = stamp_of(state, "last_failed")
     if failed is not None and stamp - failed < COOLDOWN and (last is None or failed > last):
         return "skip cooling down"
@@ -85,21 +97,48 @@ def decide(base, state, current):
     except FileNotFoundError:
         pass
 
-    if last is not None and stamp - last >= OVERDUE:
-        return "start light"
     settings = conf(base)
-    cost = settings.get("nightly_cost_pct", DEFAULT_COST)
-    seen = False
-    for provider in settings.get("llm") or ["claude", "codex"]:
+    order = settings.get("llm") or ["claude", "codex"]
+    limits = {}
+    for provider in order:
+        limit = latest_limit(state, stamp) if provider == "claude" else codex_limit(stamp) if provider == "codex" else None
+        if limit:
+            limits[provider] = limit
+
+    attempts = [t for t in (last, stamp_of(state, "last_start")) if t is not None]
+    attempt = max(attempts) if attempts else None
+    if attempt is not None:
+        if limits:
+            window_start = next(iter(limits.values()))["resets_at"] - WINDOW
+            if attempt >= window_start:
+                return "skip not due"
+        elif stamp - attempt < WINDOW:
+            return "skip not due"
+
+    if week_left(base, state, order[0], stamp) <= 0:
+        return "skip weekly budget"
+
+    quiet = current.hour in (stamp_list(state, "quiet_hours") or QUIET_HOURS)
+    window_pct = settings.get("nightly_window_pct", 3)
+    max_used = settings.get("nightly_max_used", 90)
+    just_started = False
+    for provider in order:
         if provider == "api" and api_key(settings):
             return "start full api"
-        limit = latest_limit(state, stamp) if provider == "claude" else codex_limit(stamp) if provider == "codex" else None
+        limit = limits.get(provider)
         if not limit:
             continue
-        seen = True
-        if 0 < limit["resets_at"] - stamp <= RESET_SOON and limit["used_percentage"] + cost <= 100:
+        left = limit["resets_at"] - stamp
+        if left > WINDOW - JUST_STARTED:
+            just_started = True
+        elif limit["used_percentage"] + window_pct <= max_used and (left <= RESET_SOON or quiet):
             return f"start full {provider}"
-    return "skip waiting for quota" if seen else "start light"
+    if limits:
+        return "skip window just started" if just_started else "skip waiting for quota"
+
+    if quiet or last is None or stamp - last >= OVERDUE:
+        return "start light"
+    return "skip waiting for quiet hour"
 
 
 def launch(state, mode, provider=None):

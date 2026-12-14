@@ -62,8 +62,8 @@ class GateCodex(unittest.TestCase):
     def test_codex_window_too_full_waits(self):
         self.assertEqual(self.decide(llm=["codex"], codex=(90, "2026-11-04T09:30")), "skip waiting for quota")
 
-    def test_codex_cost_from_conf(self):
-        self.assertEqual(self.decide(llm=["codex"], codex=(90, "2026-11-04T09:30"), conf={"nightly_cost_pct": 5}),
+    def test_codex_max_used_from_conf(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(90, "2026-11-04T09:30"), conf={"nightly_max_used": 95}),
                          "start full codex")
 
     def test_stale_codex_snapshot_counts_as_no_data(self):
