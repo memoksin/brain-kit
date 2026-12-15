@@ -82,7 +82,7 @@ class Budget(unittest.TestCase):
     def test_caps_scale_with_plan_size(self):
         window, week = budget.caps(self.root, self.state, "claude")
         self.assertEqual(window, 3 * budget.DEFAULT_UNITS_PER_PCT)
-        self.assertEqual(week, int(10 * 4.5 * budget.DEFAULT_UNITS_PER_PCT))
+        self.assertEqual(week, int(20 * 4.5 * budget.DEFAULT_UNITS_PER_PCT))
         budget.learn(self.state, "claude", 400000, 2)  # A Max plan: the same percent buys more tokens.
         window, week = budget.caps(self.root, self.state, "claude")
         self.assertEqual(window, 3 * 200000)

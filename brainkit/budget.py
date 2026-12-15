@@ -69,7 +69,7 @@ def caps(base, state, provider):
     settings = conf(base)
     per_pct = units_per_pct(state, provider)
     window = settings.get("nightly_window_pct", 3) * per_pct
-    week = settings.get("nightly_week_pct", 10) * settings.get("nightly_week_windows", 4.5) * per_pct
+    week = settings.get("nightly_week_pct", 20) * settings.get("nightly_week_windows", 4.5) * per_pct
     return int(window), int(week)
 
 
