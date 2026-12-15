@@ -144,6 +144,10 @@ def run(argv):
             print("\n".join(items[-5:]))
         if not brain_session:
             repo_notes(base, project, name)
+        from .context import evidence, project_for
+        scope = project_for(base, payload)
+        if scope:
+            evidence(base, scope)
         local = common.run_local(base, "brief", raw)
         if local:
             print(local)

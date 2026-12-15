@@ -164,6 +164,12 @@ def main(argv):
         if base is None:
             print("skip no setup", flush=True)
             return 0
+        if not argv and not sys.stdin.isatty() and conf(base).get("context_roots"):
+            try:
+                from .context import remember
+                remember(base, sys.stdin.buffer)
+            except Exception as exc:
+                print(f"brain memory unavailable: {type(exc).__name__}", file=sys.stderr)
         state = base / ".state"
         decision = decide(base, state, now())
         print(decision, flush=True)

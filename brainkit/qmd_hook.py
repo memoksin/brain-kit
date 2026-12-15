@@ -1,4 +1,4 @@
-"""Suggest related wiki pages on UserPromptSubmit inside the brain."""
+"""Suggest related wiki pages on UserPromptSubmit in opted-in projects and the brain."""
 import json
 import os
 import subprocess
@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 from .brief import codex
-from .common import root
+from .common import configured_root
+from .context import evidence, project_for, search_excerpts
 from .find import find
 
 
@@ -22,20 +23,29 @@ def run(argv):
         if not isinstance(payload, dict):
             return 0
         cwd = payload.get("cwd")
-        if not isinstance(cwd, str) or not Path(cwd).is_absolute() or not Path(cwd).resolve().is_relative_to(root()):
+        base = configured_root()
+        if base is None or not isinstance(cwd, str) or not Path(cwd).is_absolute():
             return 0
-    except (ValueError, OSError, RuntimeError):
-        return 0
-    prompt = payload.get("prompt")
-    if not isinstance(prompt, str):
-        return 0
-    prompt = prompt.replace("\n", " ")
-    if len(prompt) < 15 or prompt.startswith(("/", "!")) or "<task-notification>" in prompt:
+        prompt = payload.get("prompt")
+        if not isinstance(prompt, str):
+            return 0
+        prompt = prompt.replace("\n", " ").strip()
+        if not prompt or prompt.startswith(("/", "!")) or "<task-notification>" in prompt:
+            return 0
+        project = project_for(base, payload)
+        if project and (evidence(base, project, prompt) or project != base):
+            return 0
+        if len(prompt) < 15 or not Path(cwd).resolve().is_relative_to(base):
+            return 0
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"brain context: {type(exc).__name__}", file=sys.stderr)
         return 0
     try:
         hits = find(prompt, "8", quiet=True)
     except (OSError, subprocess.CalledProcessError):
         print("qmd hook failed; search with brain find by hand.")
+        return 0
+    if project and search_excerpts(base, hits):
         return 0
     if hits:
         print("qmd pages near this prompt (raw prompt, not exhaustive):")

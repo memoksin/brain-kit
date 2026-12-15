@@ -38,6 +38,9 @@ def project_name(folder, user_home):
 
 
 def mask(text):
+    text = re.sub(r"(?i)\b(Bearer|Basic)\s+[a-z0-9._~+/-]{8,}=*", r"\1 [REDACTED]", text)
+    text = re.sub(r"(?s)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\Z)",
+                  "[REDACTED]", text)
     return NAMED_SECRET.sub(r"\1[REDACTED]", SECRET.sub("[REDACTED]", text))
 
 
@@ -258,7 +261,12 @@ def render(records, lower, upper, seen):
                 prose = match[1]
             prose = SYSTEM_INSTRUCTIONS.sub("", prose)
             if prose and not SKIP_TEXT.match(prose):
-                clipped = prose[:1500] + " …" if len(prose) > 1500 else prose
+                prose = mask(prose)
+                clipped = prose
+                if len(prose) > 1500:
+                    # Keep conclusions unless the suffix repeats text already in the preview.
+                    clipped = (prose[:1500] + " …" if prose[-500:] in prose[:1500]
+                               else prose[:995] + " […] " + prose[-500:])
                 lines.append(f"{speaker}: {clipped}")
     # Each file sees only IDs from earlier files, even if those files emitted no text.
     seen.update(ids)
@@ -287,6 +295,7 @@ def main(argv):
     user_home = home()
     seen = set()
     written = set()
+    destinations = {}
     for sessions in (local_sessions(user_home, start, out), cowork_sessions(user_home, start, out), opencode_sessions(user_home, start, out),
                      codex_sessions(user_home, start, out)):
         for project, sid, mtime, records in sessions:
@@ -294,9 +303,21 @@ def main(argv):
             if not re.search(r"^USER:", body, re.MULTILINE):
                 continue
             day = datetime.fromtimestamp(mtime).date().isoformat()
-            path = out / f"{day}-{project}-{sid[:8]}.txt"
-            path.write_text(mask(f"# {project} | {day} | {sid}\n# {title}\n\n{body}\n"),
-                            encoding="utf-8", newline="\n")
+            # Resumed Codex sessions can span multiple rollouts on the same day.
+            key = day, project, sid
+            path = destinations.get(key)
+            if path is None:
+                stem = f"{day}-{project}-{sid[:8]}"
+                path = out / f"{stem}.txt"
+                suffix = 1
+                while path in written:
+                    suffix += 1
+                    path = out / f"{stem}-{suffix}.txt"
+                destinations[key] = path
+            with path.open("a" if path in written else "w", encoding="utf-8", newline="") as stream:
+                if path not in written:
+                    stream.write(mask(f"# {project} | {day} | {sid}\n# {title}\n\n"))
+                stream.write(mask(body) + "\n")
             written.add(path)
 
     files = list(visible_files(out, ".txt"))

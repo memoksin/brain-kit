@@ -11,7 +11,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import budget, doctor, dump, ingest, llm, promote, recall, sessions, skill_usage
+from . import budget, consolidate, doctor, dump, ingest, llm, promote, recall, sessions, skill_usage
 from . import usage as usage_report
 from .common import run_local
 from .common import conf, home, now, root, today, write_atomic
@@ -451,6 +451,13 @@ def run(base, state, current, args):
     ingested = failed = 0
     if not stopped:
         ingested, failed, stopped = ingest_notes(base, state, limit, probe)
+    # A previous budget stop can leave pages waiting even when no new note arrives.
+    if previous.get("unmerged") and not (ingested or failed or stopped) and limit is None:
+        with (state / "ingest.log").open("a", encoding="utf-8") as log:
+            with redirect_stdout(log), redirect_stderr(log):
+                if consolidate.main(["rewrite", "-n", "1"]):
+                    print("nightly: consolidation retry failed", file=sys.stderr)
+        probe()
     unmerged = sum(sum("<!-- box:" in line for line in read(p).splitlines()) >= 2
                    for p in sessions.visible_files(base / "wiki", ".md"))
     status.update(ingested=ingested, ingest_failed=failed, unmerged=unmerged, partial=stopped)
