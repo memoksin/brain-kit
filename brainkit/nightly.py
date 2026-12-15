@@ -5,13 +5,14 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import budget, consolidate, doctor, dump, ingest, llm, promote, recall, sessions, skill_usage
+from . import budget, consolidate, doctor, dump, ingest, llm, memory, promote, recall, sessions, skill_usage
 from . import usage as usage_report
 from .common import run_local
 from .common import conf, home, now, root, today, write_atomic
@@ -23,7 +24,7 @@ SESSION_BYTES = 30_000
 PENDING_DAYS = 7
 OUTPUT_GUESS = 10_000  # units one harvest or digest reply costs, for --dry-run only
 REPORT_LINE = re.compile(r"DONE harvest: ([0-9]+) items?")
-ERRORS = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
+ERRORS = (sqlite3.Error, OSError, ValueError, RuntimeError, subprocess.SubprocessError)
 HEADINGS = {
     "tr": "**Kararlar**, **Öğrenilenler**, **Tercihler**, **Açık işler**, **Skill adayları**, **Skill önerileri**",
     "en": "**Decisions**, **Learned**, **Preferences**, **Open work**, **Skill candidates**, **Skill suggestions**",
@@ -101,18 +102,28 @@ def acquire(lock, stamp):
                 pass
 
 
-def batches(directory):
-    batch, size = [], 0
-    # Names start with the date: newest sessions go first, so a cut-off run loses the oldest.
-    for path in sorted(sessions.visible_files(directory, ".txt"), key=lambda p: p.name, reverse=True):
+def batches(directory, db=None):
+    # Keep related sessions together and fill spare capacity with smaller packets.
+    paths = sorted(sessions.visible_files(directory, ".txt"), key=lambda p: p.name, reverse=True)
+    order = {}
+    if db is not None:
+        order = {packet: (project, sid, -first) for packet, project, sid, first in db.execute(
+            "SELECT packet,project,sid,min(rowid) FROM messages WHERE status='queued' GROUP BY packet,project,sid")}
+        paths.sort(key=lambda p: (p.name[:10], order.get(p.name, (p.name, "", 0))), reverse=True)
+    groups, last_group = [], {}
+    for path in paths:
+        sid = order.get(path.name, ("", path.name, 0))[1]
         length = path.stat().st_size
-        if batch and size + length > BATCH_BYTES:
-            yield batch, size
-            batch, size = [], 0
-        batch.append(path)
-        size += length
-    if batch:
-        yield batch, size
+        for i in range(last_group.get(sid, 0), len(groups)):
+            batch, size = groups[i]
+            if size + length <= BATCH_BYTES:
+                last_group[sid] = i
+                groups[i] = (batch + [path], size + length)
+                break
+        else:
+            last_group[sid] = len(groups)
+            groups.append(([path], length))
+    yield from groups
 
 
 def normalize_report(report):
@@ -126,23 +137,6 @@ def normalize_report(report):
         return None
     lines[0] = f"{lines[0][:done.start(1)]}{blocks}{lines[0][done.end(1):]}"
     return "\n".join(lines)
-
-
-def trim(path):
-    """Cap a session text near SESSION_BYTES: header, first third and last two thirds of the rest."""
-    text = path.read_text(encoding="utf-8")
-    if len(text.encode("utf-8")) <= SESSION_BYTES:
-        return
-    head, sep, body = text.partition("\n\n")
-    if not sep:
-        head, body = "", text
-    room = max(SESSION_BYTES - len(head.encode("utf-8")), 0)
-    raw = body.encode("utf-8")
-    # Cut on bytes, then drop a split multi-byte character at either edge.
-    first = raw[:room // 3].decode("utf-8", "ignore")
-    last = raw[len(raw) - room * 2 // 3:].decode("utf-8", "ignore")
-    cut = len(raw) - len(first.encode("utf-8")) - len(last.encode("utf-8"))
-    path.write_text(f"{head}{sep}{first}\n[… {cut} bytes cut …]\n{last}", encoding="utf-8", newline="\n")
 
 
 def open_titles(base, directory):
@@ -167,19 +161,33 @@ def read_strikes(folder):
     return data if isinstance(data, dict) else {}
 
 
-def take_pending(base, directory, current, dry):
-    """Copy pending session texts into the run dir; drop the ones older than PENDING_DAYS."""
+def take_pending(base, directory, current, dry, db, retry):
+    """Carry prior packets forward, including pre-ledger installs."""
     folder = pending_dir(base)
     strikes = read_strikes(folder)
+    errors = folder.parent / "errors"
+    if retry:
+        for path in errors.glob("*.txt"):
+            shutil.copyfile(path, directory / path.name)
+            memory.mark(db, [path], "queued")
+            if not dry:
+                folder.mkdir(parents=True, exist_ok=True)
+                path.replace(folder / path.name)
     for path in sorted(folder.glob("*.txt")):
+        status = db.execute("SELECT status FROM messages WHERE packet=? LIMIT 1", (path.name,)).fetchone()
+        if status and status[0] != "queued":
+            if not dry:
+                path.unlink()
+                strikes.pop(path.name, None)
+            continue
         try:
             old = (current.date() - date.fromisoformat(path.name[:10])).days > PENDING_DAYS
         except ValueError:
             old = False
-        if old:
-            print(f"pending dropped (older than {PENDING_DAYS} days): {path.name}", file=sys.stderr)
+        if old and not retry:
+            print(f"pending quarantined (older than {PENDING_DAYS} days): {path.name}", file=sys.stderr)
             if not dry:
-                path.unlink()
+                quarantine(db, path, errors)
                 strikes.pop(path.name, None)
         elif not (directory / path.name).exists():
             directory.mkdir(parents=True, exist_ok=True)
@@ -195,7 +203,14 @@ def save_strikes(folder, strikes):
         (folder / "strikes.json").unlink()
 
 
-def settle(base, done, failed, deferred):
+def quarantine(db, path, errors):
+    errors.mkdir(parents=True, exist_ok=True)
+    write_atomic(errors / path.name, read(path))
+    memory.mark(db, [path], "error")
+    path.unlink()
+
+
+def settle(base, done, failed, deferred, db):
     """Update the pending folder after a run; returns how many files are left in it."""
     folder = pending_dir(base)
     strikes = read_strikes(folder)
@@ -210,9 +225,10 @@ def settle(base, done, failed, deferred):
         strikes.pop(path.name, None)
     for path in failed:
         if strikes.get(path.name, 0) + 1 >= 2:
+            quarantine(db, path, folder.parent / "errors")
             (folder / path.name).unlink(missing_ok=True)
             strikes.pop(path.name, None)
-            print(f"pending dropped (failed twice): {path.name}", file=sys.stderr)
+            print(f"pending quarantined (failed twice): {path.name}", file=sys.stderr)
         else:
             strikes[path.name] = strikes.get(path.name, 0) + 1
             keep(path)
@@ -239,7 +255,7 @@ class Probe:
             budget.learn(state, provider, self.last[1] - self.first[1], self.last[0] - self.first[0])
 
 
-def harvest(base, directory, groups, name, probe):
+def harvest(base, directory, groups, name, probe, db):
     """Return (report text, harvested files, failed files, files not tried because the budget ran out)."""
     prompt = (directory / "harvest-prompt.md").relative_to(base)
     write_atomic(base / prompt, (PROMPTS / "harvest.md").read_text(encoding="utf-8").format(name=name))
@@ -250,15 +266,21 @@ def harvest(base, directory, groups, name, probe):
         files = [prompt.as_posix(), *(p.relative_to(base).as_posix() for p in batch)]
         if titles:
             files.append(titles)
+        key = memory.digest([(p.name, memory.digest(read(p))) for p in batch])
         report = None
         try:
-            raw = llm.ask("Harvest the inlined session files.", files, model=model, effort="low", tools=())
+            raw = llm.ask("Harvest the inlined session files.", files, model=model, effort="low", tools=(), stage="harvest")
             report = normalize_report(raw.rstrip("\n"))
             if report is None:
                 write_atomic(directory / f"batch-{n}.bad.md", raw)
                 fixed = llm.ask((PROMPTS / "repair.md").read_text(encoding="utf-8").format(bad=raw),
-                                model="haiku", effort="low", tools=())
+                                model="haiku", effort="low", tools=(), stage="repair")
                 report = normalize_report(fixed.rstrip("\n"))
+            if report is not None:
+                evidence = [line for line in report.splitlines() if line.startswith(("- source:", "EMPTY "))]
+                if any(not any(p.name in line for line in evidence) for p in batch):
+                    write_atomic(directory / f"batch-{n}.bad.md", report)
+                    report = None
         except llm.BudgetExceeded as exc:
             print(f"harvest: {exc}", file=sys.stderr)
             deferred = [p for later, _ in groups[n - 1:] for p in later]
@@ -271,6 +293,9 @@ def harvest(base, directory, groups, name, probe):
             failed += batch
         else:
             reports.append(f"\n## {now():%H:%M} batch {n}\n\n{report}\n")
+            with db:
+                db.execute("INSERT INTO reports VALUES (?,?,?,?)",
+                           (key, today(), reports[-1], json.dumps([p.name for p in batch])))
             done += batch
     return "".join(reports), done, failed, deferred
 
@@ -282,7 +307,7 @@ def summarize(base, report, settings):
         name=settings["name"], language={"tr": "Turkish", "en": "English"}.get(language, language),
         headings=HEADINGS.get(language, OTHER_HEADINGS)))
     return llm.ask("Write the summary.", [p.relative_to(base).as_posix() for p in (prompt, report)],
-                   model="sonnet", effort="medium").rstrip("\n")
+                   model="sonnet", effort="medium", stage="digest").rstrip("\n")
 
 
 def commit(base, message, *paths):
@@ -323,7 +348,7 @@ def ingest_notes(base, state, limit, probe):
         with (state / "ingest.log").open("a", encoding="utf-8", newline="\n") as out:
             with redirect_stdout(out), redirect_stderr(out):
                 try:
-                    status = ingest.main([note])
+                    status = ingest.main([note], defer=True)
                 except llm.BudgetExceeded as exc:
                     print(f"ingest: {exc}", file=sys.stderr)
                     return ingested, failed, True
@@ -339,7 +364,36 @@ def ingest_notes(base, state, limit, probe):
     return ingested, failed, False
 
 
-def run(base, state, current, args):
+def publish(base, directory, db, day, text, done):
+    report = directory / "report.md"
+    write_atomic(report, text)
+    items = promote.parse_report(text, day)
+    promote.publish(base, items, day, reuse=True)
+    if text:
+        journal = base / "inbox/journal" / f"{day}.md"
+        previous = read(journal)
+        if not previous.endswith(text):
+            write_atomic(journal, previous + text)
+    with db:
+        memory.store_facts(db, items, done)
+        db.execute("DELETE FROM reports")
+        memory.mark(db, done, "done")
+    return report
+
+
+def recover(base, directory, db):
+    rows = db.execute("SELECT day,report,packets FROM reports ORDER BY rowid").fetchall()
+    if not rows:
+        return
+    names = [name for _, _, files in rows for name in json.loads(files)]
+    if any(Path(name).name != name or not name.endswith(".txt") for name in names):
+        raise ValueError("invalid cached packet")
+    done = [directory / name for name in names]
+    publish(base, directory / "recovered", db, rows[0][0], "".join(r[1] for r in rows), done)
+    settle(base, done, [], [], db)
+
+
+def run(base, state, current, args, db):
     stamp = int(current.timestamp())
     last = last_success(state)
     try:
@@ -355,15 +409,13 @@ def run(base, state, current, args):
         n += 1
         directory = original.with_name(f"{original.name}-{n}")
 
-    count = io.StringIO()
-    with redirect_stdout(count):
-        if sessions.main([str(directory), f"@{start}", f"@{stamp - 1800}"]):
-            return 1
-    scanned = int(count.getvalue())
-    take_pending(base, directory, current, args.dry_run)
-    for path in sessions.visible_files(directory, ".txt"):
-        trim(path)
-    groups = list(batches(directory))
+    directory.mkdir(parents=True)
+    if not args.dry_run:
+        recover(base, directory, db)
+    memory.scan(db, directory, start, stamp - 1800)
+    take_pending(base, directory, current, args.dry_run, db, args.retry_errors)
+    scanned = memory.packets(db, directory, stamp - 1800, SESSION_BYTES)
+    groups = list(batches(directory, db))
     provider = llm._order(conf(base))[0]
     window = budget.caps(base, state, provider)[0]
     if args.mode == "light":
@@ -390,20 +442,18 @@ def run(base, state, current, args):
     unreadable = sorted(set(filter(None, read(directory / ".unreadable").splitlines())))
     prefix = str(home()) + os.sep
     unreadable = ["~/" + p[len(prefix):] if p.startswith(prefix) else p for p in unreadable]
-    text, done, failed, deferred = (harvest(base, directory, groups, settings["name"], probe)
+    text, done, failed, deferred = (harvest(base, directory, groups, settings["name"], probe, db)
                                     if groups else ("", [], [], []))
-    left = settle(base, done, failed, deferred)
     stopped = bool(deferred)
     if groups and not done and not stopped:
+        left = settle(base, done, failed, deferred, db)
+        errors = len(list((pending_dir(base).parent / "errors").glob("*.txt")))
         probe.learn(state, provider)
         write_atomic(state / "nightly.json", json.dumps(
-            {**previous, "last_start": stamp, "last_failed": stamp, "pending": left, "partial": False}, indent=2) + "\n")
+            {**previous, "last_start": stamp, "last_failed": stamp, "pending": left, "quarantined": errors, "partial": False}, indent=2) + "\n")
         return 1
-    report = directory / "report.md"
-    write_atomic(report, text)
-    promote.run(base, report, day)
-    if text:
-        append(inbox / "journal" / f"{day}.md", text)
+    report = publish(base, directory, db, day, text, done)
+    left = settle(base, done, failed, deferred, db)
     items = sum(line.startswith("### ") for line in text.splitlines())
     if items and not stopped:
         try:
@@ -429,7 +479,11 @@ def run(base, state, current, args):
 
     status = {**previous, "last_start": stamp}
     status.pop("last_failed", None)
-    status.update(last_success=stamp, sessions=scanned, items=items, unreadable=unreadable, pending=left)
+    errors = len(list((pending_dir(base).parent / "errors").glob("*.txt")))
+    if errors and errors > previous.get("quarantined", 0):
+        notify(f"{errors} oturum parçası inceleme bekliyor. brain nightly --retry-errors")
+    status.update(last_success=stamp, sessions=scanned, items=items, unreadable=unreadable,
+                  pending=left, quarantined=errors)
     if stamp - (status.get("quiet_at") or 0) >= 86400:
         try:
             status.update(quiet_hours=usage_report.quiet_hours(home(), current), quiet_at=stamp)
@@ -452,7 +506,7 @@ def run(base, state, current, args):
     if not stopped:
         ingested, failed, stopped = ingest_notes(base, state, limit, probe)
     # A previous budget stop can leave pages waiting even when no new note arrives.
-    if previous.get("unmerged") and not (ingested or failed or stopped) and limit is None:
+    if not stopped and (ingested or limit is None):
         with (state / "ingest.log").open("a", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log):
                 if consolidate.main(["rewrite", "-n", "1"]):
@@ -493,6 +547,7 @@ def main(argv) -> int:
     parser = argparse.ArgumentParser(prog="brain nightly")
     parser.add_argument("--mode", choices=("full", "light"), default="full")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--retry-errors", action="store_true")
     args = parser.parse_args(argv)
     base = root()
     state = base / ".state"
@@ -504,7 +559,8 @@ def main(argv) -> int:
         return 0
     try:
         try:
-            status = run(base, state, current, args)
+            with memory.database(base, args.dry_run) as db:
+                status = run(base, state, current, args, db)
         except ERRORS as exc:
             print(f"nightly: {exc}", file=sys.stderr)
             status = 1

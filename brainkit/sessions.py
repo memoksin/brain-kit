@@ -225,7 +225,7 @@ def text_parts(content):
                 yield part["text"]
 
 
-def render(records, lower, upper, seen):
+def render(records, lower, upper, seen, events=None):
     title, lines, ids = "", [], set()
     for row in records:
         kind = row.get("type")
@@ -262,12 +262,14 @@ def render(records, lower, upper, seen):
             prose = SYSTEM_INSTRUCTIONS.sub("", prose)
             if prose and not SKIP_TEXT.match(prose):
                 prose = mask(prose)
-                clipped = prose
+                if events is not None:
+                    events.append((stamp, mid if isinstance(mid, str) else "", f"{speaker}: {prose}"))
+                    continue
+                # Preserve the compact sessions CLI preview. The event queue gets the full text.
                 if len(prose) > 1500:
-                    # Keep conclusions unless the suffix repeats text already in the preview.
-                    clipped = (prose[:1500] + " …" if prose[-500:] in prose[:1500]
-                               else prose[:995] + " […] " + prose[-500:])
-                lines.append(f"{speaker}: {clipped}")
+                    prose = (prose[:1500] + " …" if prose[-500:] in prose[:1500]
+                             else prose[:995] + " […] " + prose[-500:])
+                lines.append(f"{speaker}: {prose}")
     # Each file sees only IDs from earlier files, even if those files emitted no text.
     seen.update(ids)
     return title, "\n".join(lines).rstrip("\n")

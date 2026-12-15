@@ -6,6 +6,7 @@ FAKE_CLAUDE_LIMITS: JSON of rate_limit_event unifiedWindows, e.g. {"five_hour": 
 FAKE_CLAUDE_LIMITS_SEQ: JSON file with a list of such objects; each call uses the next one (the last one repeats)."""
 import json
 import os
+import re
 import sys
 
 stdin = sys.stdin.read()
@@ -18,6 +19,9 @@ reply = os.environ.get("FAKE_CLAUDE_REPLY", "ok")
 if os.environ.get("FAKE_CLAUDE_REPLIES"):
     with open(os.environ["FAKE_CLAUDE_REPLIES"], encoding="utf-8") as f:
         reply = next((v for k, v in json.load(f).items() if k in stdin), reply)
+if os.environ.get("FAKE_EMPTY_PACKETS") and stdin.startswith("Harvest the inlined"):
+    names = re.findall(r'<file path="[^"]*/([^"/]+[.]txt)">', stdin)
+    reply = f"DONE harvest: 0 items from {len(names)} files\n" + "".join(f"EMPTY {n}: chatter only\n" for n in names)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": "s1"}))
 if os.environ.get("FAKE_CLAUDE_LIMITS_SEQ"):
     with open(os.environ["FAKE_CLAUDE_LIMITS_SEQ"], encoding="utf-8") as f:

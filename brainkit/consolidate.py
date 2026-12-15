@@ -175,7 +175,7 @@ def rewrite_one(f):
         raise ValueError("page has no '# ' title")
     numbered = "\n".join(f"[{i}] {t[2:]}" for i, t in enumerate(items, 1))
     prompt = REWRITE.format(title=title, items=numbered)
-    plan = json.loads(FENCES.sub("", llm.ask(prompt, [], model="sonnet")))
+    plan = json.loads(FENCES.sub("", llm.ask(prompt, [], model="sonnet", stage="consolidate")))
     out, merges = assemble(title, items, plan)
     # Per-source citation counts may drop only through merges, which assemble() already checked.
     for kind, rx in (("citations", CITE), ("links", LINK)):

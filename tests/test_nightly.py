@@ -1,5 +1,6 @@
 """Daily job end to end with fake claude and qmd. Truth: old bin/nightly + PLAN.md (light mode, lock, notify)."""
 import json
+from contextlib import closing
 import os
 import subprocess
 import unittest
@@ -141,14 +142,24 @@ class Nightly(unittest.TestCase):
         self.assertFalse((self.root / ".patches/nightly/pending" / TXT).exists())
         self.assertEqual(self.state().get("pending", 0), 0)
 
-    def test_session_failing_twice_is_dropped(self):
+    def test_session_failing_twice_is_quarantined(self):
         self.session()
         self.reply({"Harvest the inlined session files": "nope", "Repair the harvest report": "nope"})
         self.nightly()
         self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
         r = self.nightly()
         self.assertFalse((self.root / ".patches/nightly/pending" / TXT).exists())
-        self.assertIn(TXT, r.stderr, "the drop is logged")
+        self.assertIn(TXT, r.stderr)
+        self.assertIn("Widget", (self.root / ".patches/nightly/errors" / TXT).read_text(encoding="utf-8"))
+        self.env["BRAIN_NOW"] = "2026-11-21T17:00:00"
+        before = len(self.prompts())
+        self.nightly()
+        self.assertEqual(len(self.prompts()), before)
+        self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
+                    "Make the wiki patch": json.dumps(PATCH)})
+        self.assertEqual(self.nightly("--retry-errors").returncode, 0)
+        self.assertFalse((self.root / ".patches/nightly/errors" / TXT).exists())
+        self.assertTrue(any("Widget'lar" in p for p in self.prompts()[before:]))
 
     def test_pending_older_than_a_week_is_dropped(self):
         old = self.root / ".patches/nightly/pending/2026-11-10-Developer-old-aaaa1111.txt"
@@ -159,6 +170,7 @@ class Nightly(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertFalse(any("eski iş" in p for p in self.prompts()))
         self.assertFalse(old.exists())
+        self.assertTrue((old.parent.parent / "errors" / old.name).exists())
 
     # Budget: a run stops before it passes its cap and resumes in a later window.
     def test_budget_stops_the_run_and_keeps_the_rest_pending(self):
@@ -199,7 +211,13 @@ class Nightly(unittest.TestCase):
         argv = next(c for c in calls if "Harvest the inlined" in c["stdin"])["argv"]
         self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
 
-    def test_long_session_is_trimmed(self):
+    def test_unaccounted_session_is_not_marked_done(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": "DONE harvest: 0 items from 1 files"})
+        self.assertNotEqual(self.nightly().returncode, 0)
+        self.assertTrue((self.root / ".patches/nightly/pending" / TXT).exists())
+
+    def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)
         ts = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
         p = self.home / ".claude/projects/-Users-ayse-Developer-demo" / f"{SID}.jsonl"
@@ -210,12 +228,44 @@ class Nightly(unittest.TestCase):
                      "message": {"role": "user", "content": "SON KARAR: widget kalsın"}})
         p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         os.utime(p, (t.timestamp(), t.timestamp()))
-        self.nightly()
-        harvest = next(p for p in self.prompts() if "Harvest the inlined" in p)
-        self.assertLess(len(harvest.encode("utf-8")), 45_000, "a session is capped near 30 KB")
-        self.assertIn("soru 0 ", harvest, "the start is kept")
-        self.assertIn("SON KARAR: widget kalsın", harvest, "the end, where decisions land, is kept")
-        self.assertIn("bytes cut", harvest)
+        self.env["FAKE_EMPTY_PACKETS"] = "1"
+        result = self.nightly()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [p for p in self.prompts() if "Harvest the inlined" in p]
+        self.assertGreater(len(calls), 1)
+        self.assertTrue(all(len(p.encode("utf-8")) < 68000 for p in calls))
+        harvest = "".join(calls)
+        for i in range(60):
+            self.assertEqual(harvest.count(f"soru {i} "), 1)
+        self.assertEqual(harvest.count("ğüşıöç" * 230), 60)
+        self.assertIn("SON KARAR: widget kalsın", harvest)
+        self.assertLess(harvest.index("soru 0 "), harvest.index("SON KARAR:"))
+        self.assertNotIn("bytes cut", harvest)
+
+    def test_resume_replay_and_structured_evidence(self):
+        import sqlite3
+        self.session()
+        self.assertEqual(self.nightly().returncode, 0)
+        self.env["BRAIN_NOW"] = "2026-11-21T13:00:00"
+        self.env["FAKE_EMPTY_PACKETS"] = "1"
+        path = next(self.home.rglob("*.jsonl"))
+        row = json.loads(path.read_text(encoding="utf-8"))
+        t = datetime.fromisoformat(NOW) + timedelta(hours=1)
+        row.update(type="assistant", uuid="a1", timestamp=t.astimezone(timezone.utc).isoformat(),
+                   message={"role": "assistant", "content": "ü" * 2000 + "MIDDLE" + "ş" * 2000})
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+        os.utime(path, (t.timestamp(), t.timestamp()))
+        self.assertEqual(self.nightly().returncode, 0)
+        calls = [p for p in self.prompts() if "Harvest the inlined" in p]
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("Widget'lar", calls[1])
+        self.assertIn("MIDDLE", calls[1])
+        with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE status='done'").fetchone()[0], 2)
+            self.assertTrue(db.execute("SELECT sources FROM facts WHERE kind='lesson'").fetchone()[0])
+        stages = {json.loads(line)["stage"] for line in (self.root / ".state/spend.jsonl").read_text().splitlines()}
+        self.assertTrue({"harvest", "digest", "ingest"} <= stages)
 
     def test_newest_sessions_go_first(self):
         from unittest import mock
@@ -287,6 +337,22 @@ class Nightly(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.prompts(), [])
         self.assertEqual((self.state()["sessions"], self.state()["items"]), (0, 0))
+
+    def test_consolidation_once_per_page_after_four_notes(self):
+        for i in range(4):
+            path = self.root / "raw/notes" / f"2026-11-2{i}-nightly-app.md"
+            path.write_text("# Note", encoding="utf-8")
+        self.reply({"Make the wiki patch": json.dumps(PATCH),
+                    "Arrange the items": json.dumps({"sections": [{"items": [1, 2, 3, 4]}]})})
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.state()["ingested"], 4)
+        self.assertEqual(sum("Arrange the items" in p for p in self.prompts()), 2)
+        for slug in ("widget", "src-nightly-demo"):
+            body = (self.root / f"wiki/{slug}.md").read_text(encoding="utf-8")
+            self.assertNotIn("<!-- box:", body)
+            for i in range(4):
+                self.assertIn(f"2026-11-2{i}-nightly-app.md", body)
 
     def test_light_mode_defers_extra_ingests(self):
         for n in ("2026-11-19-nightly-a.md", "2026-11-20-nightly-b.md"):

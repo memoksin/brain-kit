@@ -196,7 +196,7 @@ def main(argv):
     try:
         prompt = Path(__file__).resolve().parent.parent / "prompts" / "usage.md"
         task = prompt.read_text(encoding="utf-8").replace("{language}", language)
-        print(llm.ask(f"{task}\n\nFacts (JSON):\n{json.dumps(facts, ensure_ascii=False)}"))
+        print(llm.ask(f"{task}\n\nFacts (JSON):\n{json.dumps(facts, ensure_ascii=False)}", stage="advice"))
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         print(f"usage: {e}", file=sys.stderr)
         return 1

@@ -14,12 +14,14 @@ OPEN_LINE = re.compile(r"^- \[([^\]]+)\] (\d{4}-\d{2}-\d{2}) (.*?) :: ")
 ENCODED_HOME = re.compile(r"^(?:-?(?:users|home)|[a-z]--users)-[^-]+(?:-|$)")
 
 
-def write_new(directory, name, text):
+def write_new(directory, name, text, reuse=False):
     """Create directory/name.md without overwriting; add -2, -3 if taken."""
     directory.mkdir(parents=True, exist_ok=True)
     n = 1
     while True:
         fname = f"{name}.md" if n == 1 else f"{name}-{n}.md"
+        if reuse and (directory / fname).is_file() and (directory / fname).read_text(encoding="utf-8") == text:
+            return directory / fname
         try:
             with (directory / fname).open("x", encoding="utf-8", newline="\n") as f:
                 f.write(text)
@@ -73,7 +75,7 @@ def parse_source(src):
         for f in sorted(p for r in session_roots for p in r.glob(f"*/{sid}*.jsonl")):
             return session_project(f) or project_name(f.parent.name), sid
     stem = re.sub(r"\s*\(\d{4}-\d{2}-\d{2}\)\s*$", "", first)
-    stem = re.sub(r"-?([0-9a-f]{8})?\.txt$", "", stem)
+    stem = re.sub(r"-?([0-9a-f]{8})?(?:-[0-9a-f]{12})?\.txt$", "", stem)
     return project_name(re.sub(r"^\d{4}-\d{2}-\d{2}-?", "", stem)), sid
 
 
@@ -111,8 +113,7 @@ def meta_line(it):
     return f"- {it['kind']} · confidence {it['conf']} · {it['date']} · session `{it['sid']}`"
 
 
-def step_report(root, report, today):
-    items = parse_report(report.read_text(encoding="utf-8"), today)
+def step_report(root, items, today, reuse=False):
     by_project = {}
     for it in items:
         if it["kind"] in ("open", "closed", "skill-fix", "preference"):
@@ -132,11 +133,11 @@ def step_report(root, report, today):
         for it in by_project[project]:
             out += [f"## {it['title']}", meta_line(it)] + it["bullets"] + [""]
         created.append(write_new(root / "raw" / "notes", f"{today}-nightly-{project}",
-                                 "\n".join(out)))
+                                 "\n".join(out), reuse))
     return created
 
 
-def update_open(root, report, today):
+def update_open(root, items, today):
     """inbox/open.md: one line per open item. `closed` removes an item, a repeated title replaces it,
     and items older than OPEN_DAYS leave, because nobody may ever close them."""
     path = root / "inbox" / "open.md"
@@ -146,7 +147,7 @@ def update_open(root, report, today):
         m = OPEN_LINE.match(line)
         if m and (date.fromisoformat(today) - date.fromisoformat(m[2])).days <= OPEN_DAYS:
             entries[m[3].casefold()] = line
-    for it in parse_report(report.read_text(encoding="utf-8"), today):
+    for it in items:
         key = it["title"].casefold()
         if it["kind"] == "closed":
             entries.pop(key, None)
@@ -156,7 +157,7 @@ def update_open(root, report, today):
     common.write_atomic(path, "".join(l + "\n" for l in sorted(entries.values())))
 
 
-def update_proposals(path, report, today, kind):
+def update_proposals(path, items, today, kind):
     """A repeated label+title replaces the unticked line; ticked lines stay, old unticked lines leave."""
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     keep, entries = [], {}
@@ -167,7 +168,7 @@ def update_proposals(path, report, today, kind):
                 keep.append(line)  # ticked or foreign lines stay untouched
         elif (date.fromisoformat(today) - date.fromisoformat(m[2])).days <= PROPOSAL_DAYS:
             entries[(m[1].casefold(), m[3].casefold())] = line
-    for it in parse_report(report.read_text(encoding="utf-8"), today):
+    for it in items:
         if it["kind"] != kind or it["conf"] != "high":
             continue
         bullets = [b.lstrip("- ").strip() for b in it["bullets"]]
@@ -186,19 +187,15 @@ def update_proposals(path, report, today, kind):
     common.write_atomic(path, "".join(l + "\n" for l in keep + sorted(entries.values())))
 
 
-def update_skill_proposals(root, report, today):
-    update_proposals(root / "inbox" / "skill-proposals.md", report, today, "skill-fix")
-
-
-def update_preference_proposals(root, report, today):
-    update_proposals(root / "inbox" / "preference-proposals.md", report, today, "preference")
+def publish(root, items, today, *, reuse=False):
+    update_open(root, items, today)
+    update_proposals(root / "inbox/skill-proposals.md", items, today, "skill-fix")
+    update_proposals(root / "inbox/preference-proposals.md", items, today, "preference")
+    return [p.relative_to(root) for p in step_report(root, items, today, reuse)]
 
 
 def run(root, report, today):
-    update_open(root, report, today)
-    update_skill_proposals(root, report, today)
-    update_preference_proposals(root, report, today)
-    return [p.relative_to(root) for p in step_report(root, report, today)]
+    return publish(root, parse_report(report.read_text(encoding="utf-8"), today), today)
 
 
 def main(argv) -> int:

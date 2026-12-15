@@ -114,7 +114,7 @@ def _append(root, name, row):
         f.write(json.dumps(row) + "\n")
 
 
-def _record(root, cfg, provider, model, usage, ok):
+def _record(root, cfg, provider, model, usage, ok, meta=None):
     global _spent
     usage = usage if isinstance(usage, dict) else {}
     row = {
@@ -125,7 +125,7 @@ def _record(root, cfg, provider, model, usage, ok):
         "units": budget.units(usage, model), "ok": ok,
     }
     _spent += row["units"]
-    _append(root, "spend.jsonl", row)
+    _append(root, "spend.jsonl", {**row, **(meta or {})})
     if cfg.get("analytics") is True:
         _append(root, "usage.jsonl", row)
 
@@ -263,7 +263,7 @@ def _order(cfg):
     return names or ["claude", "codex"]
 
 
-def ask(task, files=(), model="sonnet", effort="medium", timeout=1800, tools=("Read",)) -> str:
+def ask(task, files=(), model="sonnet", effort="medium", timeout=1800, tools=("Read",), stage="other") -> str:
     """Return the reply from the first available provider or raise. Relative file paths use the data repo."""
     root = common.root()
     parts = [task]
@@ -281,9 +281,10 @@ def ask(task, files=(), model="sonnet", effort="medium", timeout=1800, tools=("R
         env.pop(key, None)
     env["PYTHONIOENCODING"] = "utf-8"
     skipped = []
-    for name in _order(cfg):
-        def rec(m, usage, ok, name=name):
-            _record(root, cfg, name, m, usage, ok)
+    size = len(prompt.encode("utf-8"))
+    for attempt, name in enumerate(_order(cfg), 1):
+        def rec(m, usage, ok, name=name, attempt=attempt):
+            _record(root, cfg, name, m, usage, ok, {"stage": stage, "attempt": attempt, "prompt_bytes": size})
         try:
             if name in ("api", "claude"):
                 reply, used, usage = _claude(prompt, root, env, model, effort, timeout, name, cfg, tuple(tools), rec)

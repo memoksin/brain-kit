@@ -60,8 +60,50 @@ paths starting with `~/`. Each entry includes all of its descendants.
   stored files remain until pruned or removed. Existing nightly processing,
   normal session briefs and manual search remain independent.
 
-If a full nightly run has no new notes to ingest, it can retry incomplete wiki
-merges from the previous run within the configured budget.
+## Session queue and recovery
+
+For trusted projects, Stop also queues masked text when the hook supplies a
+matching local Claude Code or Codex transcript. No model runs for capture.
+Nightly scans all supported local sources and fills gaps, including sessions
+without a Stop hook. The first scan respects the old nightly checkpoint.
+Later scans overlap up to seven days to catch late records. The latest 30
+minutes stay out of the harvest until the next eligible run.
+
+- Keep `.state/` and `.patches/` private and outside Git. The local SQLite
+  file `.state/memory.sqlite3` holds pending text, message fingerprints,
+  recovery reports and extracted facts. A fact points to its source packets
+  and their message fragments. This identifies the input range, not an exact
+  quote. Completed rows release their text. Local run files and original
+  transcripts can still contain sensitive data. Masking is best effort.
+- Nightly keeps full eligible prose. The standalone `brain sessions` command
+  still prints compact previews. The queue splits long text on UTF-8 boundaries,
+  packs up to 30,000 bytes per packet and fills batches up to 60,000 bytes.
+  Tool output, hidden reasoning and noninteractive sessions stay excluded.
+- Each packet must appear as a source or an EMPTY entry. A saved report can
+  finish publication after interruption. Journal entries, project notes and
+  inbox items share one extraction. The localized digest and wiki patches
+  still use models. Nightly consolidates eligible pages once after ingestion.
+  Manual `brain ingest` continues to consolidate immediately.
+- Inspect `.patches/nightly/errors/` for packets that failed twice or waited
+  more than a week. Run `brain nightly --retry-errors --dry-run` to preview
+  the queue, then `brain nightly --retry-errors` to retry within the budget.
+  Failed material stays local until retried or removed.
+
+## Offline evaluation
+
+Run `brain benchmark --days 7` to scan twice in a temporary directory.
+The command makes no model calls and prints aggregate JSON. Check
+`replay.unassigned`, `replay.repeat` and `replay.unreadable` first. The replay
+uses one scheduling window for the whole interval. It simulates successful
+acknowledgment without running extraction. Compare the planned call count
+with sequential batching, per-session processing and grouping short sessions
+by project. The estimates include the harvest template and exclude provider
+overhead, open work, retries and output. Three bytes per token is a heuristic.
+
+`observed` aggregates actual spend by stage and counts provider fallbacks.
+Older rows appear under `other`. Use repeatable `--decision label=phrase`
+options to check literal phrases in existing journals. This measures phrase
+presence only. Evaluate decision accuracy separately against reviewed examples.
 
 ## Update
 

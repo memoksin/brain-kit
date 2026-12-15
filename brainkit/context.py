@@ -51,7 +51,9 @@ def remember(base, stream):
             return
         project = project_for(base, data)
         if project and not data.get("stop_hook_active"):
+            from . import memory
             capture(base, project, data)
+            memory.capture(base, data)
     except (ValueError, RuntimeError, OSError) as exc:
         print(f"brain memory: {type(exc).__name__}", file=sys.stderr)
 

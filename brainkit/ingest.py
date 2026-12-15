@@ -12,7 +12,7 @@ from .common import conf, root
 PROMPT = Path(__file__).resolve().parent.parent / "prompts" / "ingest.md"
 
 
-def main(argv) -> int:
+def main(argv, *, defer=False) -> int:
     if not argv or not argv[0]:
         print("usage: brain ingest raw/<path>.md", file=sys.stderr)
         return 1
@@ -46,7 +46,7 @@ def main(argv) -> int:
         prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(conf()["name"])).replace("`me` page", f"`{conf()['profile']}` page")
         task = f"{prompt}\nMake the wiki patch for `{src}`. Answer with the JSON object only."
         try:
-            reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model="haiku")
+            reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model="haiku", stage="ingest")
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
             patch.write_text("", encoding="utf-8", newline="\n")
             err.write_text(f"{e}\n", encoding="utf-8", newline="\n")
@@ -67,4 +67,4 @@ def main(argv) -> int:
         print(f"merge: {e}", file=sys.stderr)
         return 1
     print(result)
-    return consolidate.main(["rewrite", "-n", "4"])
+    return 0 if defer else consolidate.main(["rewrite", "-n", "4"])
