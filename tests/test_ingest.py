@@ -65,6 +65,15 @@ class Ingest(unittest.TestCase):
         self.assertIn("Widgets run on Windows. (raw/clips/2026-11-20-demo.md)", page)
         self.assertIn("Widgets are cheap. (raw/clips/2026-11-21-more.md)", page)
 
+    def test_ingest_defaults_to_haiku_and_rewrites_stay_on_sonnet(self):
+        (self.root / "wiki/widget.md").write_text(
+            "---\ntype: tool\nsources: [raw/old.md]\nconfirmed: 2026-11-01\n---\n# Widget\n"
+            "<!-- box:old -->\n- Old fact. (raw/old.md)\n<!-- /box -->\n", encoding="utf-8")
+        result = run("ingest", "raw/clips/2026-11-20-demo.md", root=self.root, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = [json.loads(line)["argv"] for line in self.calls.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([args[args.index("--model") + 1] for args in calls], ["haiku", "sonnet"])
+
     def test_bad_patch_changes_nothing(self):
         self.set_replies({"Make the wiki patch": "not json at all"})
         r = run("ingest", "raw/clips/2026-11-20-demo.md", root=self.root, env=self.env)

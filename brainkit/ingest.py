@@ -46,7 +46,7 @@ def main(argv) -> int:
         prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(conf()["name"])).replace("`me` page", f"`{conf()['profile']}` page")
         task = f"{prompt}\nMake the wiki patch for `{src}`. Answer with the JSON object only."
         try:
-            reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model="sonnet")
+            reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model="haiku")
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
             patch.write_text("", encoding="utf-8", newline="\n")
             err.write_text(f"{e}\n", encoding="utf-8", newline="\n")
