@@ -45,6 +45,13 @@ class Hooks(unittest.TestCase):
         out = self.brief(self.repo)
         self.assertIn("Brain nightly job last succeeded 50h ago", out)
 
+    def test_brief_does_not_flag_deferred_pages(self):
+        job = {"last_success": self.ep("2026-11-21T03:00:00"), "unmerged": 3, "merge_failed": 0}
+        (self.root / ".state/nightly.json").write_text(json.dumps(job))
+        out = self.brief(self.root)
+        self.assertIn("3 pages pending", out)
+        self.assertNotIn("tell Ayşe", out)
+
     def test_brain_session_gets_digest_plan_and_open_work(self):
         (self.root / ".state/nightly.json").write_text(json.dumps(
             {"last_success": self.ep("2026-11-21T03:00:00"), "sessions": 4, "items": 6, "ingested": 2, "ingest_failed": 1}), encoding="utf-8")

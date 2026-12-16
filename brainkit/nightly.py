@@ -506,21 +506,24 @@ def run(base, state, current, args, db):
     if not stopped:
         ingested, failed, stopped = ingest_notes(base, state, limit, probe)
     # A previous budget stop can leave pages waiting even when no new note arrives.
+    merge_failed = 0
     if not stopped and (ingested or limit is None):
         with (state / "ingest.log").open("a", encoding="utf-8") as log:
             with redirect_stdout(log), redirect_stderr(log):
-                if consolidate.main(["rewrite", "-n", "1"]):
-                    print("nightly: consolidation retry failed", file=sys.stderr)
+                merge_failed, deferred_pages = consolidate.rewrite(1)
         probe()
-    unmerged = sum(sum("<!-- box:" in line for line in read(p).splitlines()) >= 2
-                   for p in sessions.visible_files(base / "wiki", ".md"))
-    status.update(ingested=ingested, ingest_failed=failed, unmerged=unmerged, partial=stopped)
+        stopped = bool(deferred_pages)
+        unmerged = merge_failed + deferred_pages
+    else:
+        unmerged = sum(read(p).count("<!-- box:") >= 2 for p in sessions.visible_files(base / "wiki", ".md"))
+    status.update(ingested=ingested, ingest_failed=failed, unmerged=unmerged,
+                  merge_failed=merge_failed, partial=stopped)
     probe.learn(state, provider)
     write_atomic(state / "nightly.json", json.dumps(status, indent=2) + "\n")
     if failed:
         notify(f"{failed} not ingest edilemedi. Log: .state/ingest.log")
-    if unmerged:
-        notify(f"{unmerged} wiki sayfası birleştirilemedi. Log: .state/ingest.log")
+    if merge_failed:
+        notify(f"{merge_failed} wiki sayfası birleştirilemedi. Log: .state/ingest.log")
     optional(recall.main, "Oturum araması güncellenemedi", ["--update"])
     health = optional(doctor.main, "Doctor çalışmadı")
     usage = (optional(skill_usage.main, "Skill raporu çalışmadı")

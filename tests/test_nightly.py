@@ -354,6 +354,28 @@ class Nightly(unittest.TestCase):
             for i in range(4):
                 self.assertIn(f"2026-11-2{i}-nightly-app.md", body)
 
+    def test_consolidation_budget_only_alerts_on_real_errors(self):
+        self.conf({"nightly_units_per_pct": 1})
+        page = "---\ntype: project\n---\n# Page\n<!-- box:a -->\n- One.\n<!-- box:b -->\n- Two.\n"
+        (self.root / "wiki/wait.md").write_text(page)
+        result = self.nightly()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.notes.exists())
+        self.assertTrue(self.state()["partial"])
+        self.assertEqual(self.state()["unmerged"], 1)
+        self.assertEqual(self.state()["merge_failed"], 0)
+
+        (self.root / "wiki/broken.md").write_text(page.replace("# Page", ""))
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        result = self.nightly()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state()["merge_failed"], 1)
+        self.assertEqual(self.state()["unmerged"], 2)
+        self.assertIn("1 wiki sayfası", self.notes.read_text())
+        log = (self.root / ".state/ingest.log").read_text()
+        self.assertIn("FAIL broken", log)
+        self.assertNotIn("FAIL wait", log)
+
     def test_light_mode_defers_extra_ingests(self):
         for n in ("2026-11-19-nightly-a.md", "2026-11-20-nightly-b.md"):
             (self.root / "raw/notes" / n).write_text("# Note\nWidgets run on Windows.\n", encoding="utf-8")

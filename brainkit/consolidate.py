@@ -187,21 +187,26 @@ def rewrite_one(f):
     return f, (fm + "\n" + out if not fm.endswith("\n\n") else fm + out), merges
 
 
-def rewrite(a):
+def rewrite(workers):
     wiki = root() / "wiki"
     pages = [f for f in sorted(wiki.glob("*.md")) if len(BOX.findall(f.read_text(encoding="utf-8"))) >= 2]
     print(f"{len(pages)} pages with 2+ boxes")
     failed = []
-    with cf.ThreadPoolExecutor(a.n) as ex:
+    deferred = 0
+    with cf.ThreadPoolExecutor(workers) as ex:
         for fut, f in [(ex.submit(rewrite_one, f), f) for f in pages]:
             try:
                 path, text, merges = fut.result()
                 write_atomic(path, text)
                 print(f"ok   {f.stem}" + (f" (merged {', '.join('+'.join(map(str, m)) for m in merges)})" if merges else ""))
+            except llm.BudgetExceeded as e:
+                deferred += 1
+                print(f"DEFER {f.stem}: {e}")
             except Exception as e:
                 failed.append(f.stem)
                 print(f"FAIL {f.stem}: {e}")
     print(f"\n{len(failed)} failed: {failed}")
+    return len(failed), deferred
 
 
 def self_test(_):
@@ -239,7 +244,7 @@ def main(argv) -> int:
     p.set_defaults(fn=merge_slugs)
     p = sub.add_parser("rewrite")
     p.add_argument("-n", type=int, default=8)
-    p.set_defaults(fn=rewrite)
+    p.set_defaults(fn=lambda args: rewrite(args.n))
     a = ap.parse_args(argv)
     try:
         (root() / ".patches").mkdir(exist_ok=True)

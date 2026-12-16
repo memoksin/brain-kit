@@ -43,11 +43,15 @@ def nightly(base, current, brain_session, name):
         when = datetime.fromtimestamp(float(last))
         sessions = job.get("sessions", "null")
         items = job.get("items", "null")
+        failed = job.get("ingest_failed") or 0
+        unmerged = job.get("unmerged") or 0
+        merge_failed = job.get("merge_failed", unmerged)
+        unreadable = len(job.get("unreadable") or [])
+        alert = f" Please tell {name} about the errors in one line." if failed or merge_failed or unreadable else ""
         print(f"Brain digest, last nightly run {when:%Y-%m-%d %H:%M}: "
               f"{sessions} sessions, {items} items, {job.get('ingested') or 0} notes ingested, "
-              f"{job.get('ingest_failed') or 0} failed, {job.get('unmerged') or 0} pages left unmerged, "
-              f"{len(job.get('unreadable') or [])} sources unreadable. If an ingest failed, a page is "
-              f"unmerged or a source was unreadable, tell {name} in one line.")
+              f"{failed} failed, {merge_failed} merges failed, {unmerged - merge_failed} pages pending, "
+              f"{unreadable} sources unreadable.{alert}")
 
 
 def plan(base, day, name):
