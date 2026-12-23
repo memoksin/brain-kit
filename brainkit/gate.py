@@ -4,7 +4,8 @@ Skips while locked, cooling down after a failure, or when the last attempt (succ
 current window (or under 5h ago without limit data), or the weekly unit budget is spent. A provider with
 fresh limit data starts only after the window's first hour, with room under nightly_max_used, and either
 in a quiet hour or within the last hour before reset. Without data it starts a light run in a quiet hour
-or when the last success is 20h old.
+or when the last success is 20h old. A plan with a longer window (ChatGPT Pro: a week) starts in a quiet hour.
+`nightly_limits: false` (brain limits off) drops the budget and waiting rules for the first provider.
 """
 import json
 import os
@@ -80,7 +81,9 @@ def codex_limit(stamp):
             if latest_t is None or t >= latest_t:
                 latest_t, latest = t, primary
     if latest_t is not None and 0 <= stamp - latest_t <= LIMIT_FRESH:
-        return {"used_percentage": latest["used_percent"], "resets_at": latest["resets_at"]}
+        minutes = latest.get("window_minutes")
+        return {"used_percentage": latest["used_percent"], "resets_at": latest["resets_at"],
+                "window": minutes * 60 if isinstance(minutes, (int, float)) and minutes > 0 else WINDOW}
     return None
 
 
@@ -108,12 +111,16 @@ def decide(base, state, current):
     attempts = [t for t in (last, stamp_of(state, "last_start")) if t is not None]
     attempt = max(attempts) if attempts else None
     if attempt is not None:
-        if limits:
-            window_start = next(iter(limits.values()))["resets_at"] - WINDOW
-            if attempt >= window_start:
+        first = next(iter(limits.values()), None)
+        if settings.get("nightly_limits", True) and first and first.get("window", WINDOW) <= WINDOW:
+            if attempt >= first["resets_at"] - WINDOW:
                 return "skip not due"
         elif stamp - attempt < WINDOW:
             return "skip not due"
+
+    if not settings.get("nightly_limits", True):
+        used = (limits.get(order[0]) or {}).get("used_percentage", 0)
+        return "skip waiting for quota" if used >= 100 else f"start full {order[0]}"
 
     if week_left(base, state, order[0], stamp) <= 0:
         return "skip weekly budget"
@@ -129,7 +136,7 @@ def decide(base, state, current):
         if not limit:
             continue
         left = limit["resets_at"] - stamp
-        if left > WINDOW - JUST_STARTED:
+        if limit.get("window", WINDOW) <= WINDOW and left > WINDOW - JUST_STARTED:
             just_started = True
         elif limit["used_percentage"] + window_pct <= max_used and (left <= RESET_SOON or quiet):
             return f"start full {provider}"

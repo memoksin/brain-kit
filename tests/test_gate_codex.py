@@ -18,13 +18,13 @@ def iso_utc(epoch):
 
 
 class GateCodex(unittest.TestCase):
-    def decide(self, llm=None, codex=None, claude=None, conf=None, key=""):
+    def decide(self, llm=None, codex=None, claude=None, conf=None, key="", minutes=300, last=LAST, now=NOW):
         """codex/claude: (used_percent, resets_at local ISO[, snapshot time local ISO])."""
         d, root = temp_root()
         self.addCleanup(d.cleanup)
         state, home = root / ".state", root / "home"
         state.mkdir()
-        state.joinpath("nightly.json").write_text(json.dumps({"last_success": ep(LAST)}), encoding="utf-8")
+        state.joinpath("nightly.json").write_text(json.dumps({"last_success": ep(last)}), encoding="utf-8")
         if claude:
             snap = {"t": ep(claude[2] if len(claude) > 2 else NOW),
                     "five_hour": {"used_percentage": claude[0], "resets_at": ep(claude[1])}}
@@ -38,7 +38,7 @@ class GateCodex(unittest.TestCase):
                 {"type": "event_msg", "timestamp": iso_utc(t - 300), "payload": {"type": "token_count", "rate_limits": {
                     "primary": {"used_percent": 99, "window_minutes": 300, "resets_at": ep(codex[1])}}}},
                 {"type": "event_msg", "timestamp": iso_utc(t), "payload": {"type": "token_count", "rate_limits": {
-                    "primary": {"used_percent": codex[0], "window_minutes": 300, "resets_at": ep(codex[1])},
+                    "primary": {"used_percent": codex[0], "window_minutes": minutes, "resets_at": ep(codex[1])},
                     "secondary": {"used_percent": 10, "window_minutes": 10080, "resets_at": ep(codex[1]) + 86400},
                     "plan_type": "plus"}}},
             ]
@@ -47,7 +47,7 @@ class GateCodex(unittest.TestCase):
         values = {**({"llm": llm} if llm is not None else {}), **(conf or {})}
         if values:
             root.joinpath("brain.json").write_text(json.dumps(values), encoding="utf-8")
-        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": NOW, "HOME": str(home), "USERPROFILE": str(home),
+        r = run("gate", "--dry-run", root=root, env={"BRAIN_NOW": now, "HOME": str(home), "USERPROFILE": str(home),
                                                        "BRAIN_API_KEY": key, "ANTHROPIC_API_KEY": ""})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stderr, "")
@@ -96,6 +96,30 @@ class GateCodex(unittest.TestCase):
     def test_api_without_key_is_skipped(self):
         self.assertEqual(self.decide(llm=["api", "claude"], claude=(40, "2026-11-04T09:30")), "start full claude")
         self.assertEqual(self.decide(llm=["api"]), "start light")
+
+    # ChatGPT Pro reports a weekly primary window, not a 5h one.
+    def test_weekly_window_starts_in_a_quiet_hour(self):
+        out = self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00", "2026-11-04T03:00"), minutes=10080,
+                          now="2026-11-04T03:00")
+        self.assertEqual(out, "start full codex")
+
+    def test_weekly_window_waits_outside_quiet_hours(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00"), minutes=10080), "skip waiting for quota")
+
+    def test_weekly_window_keeps_five_hours_between_runs(self):
+        out = self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00"), minutes=10080, last="2026-11-04T06:00")
+        self.assertEqual(out, "skip not due")
+
+    # `brain limits off`: no budget and no quiet hours; only the 5h spacing and an exhausted plan stop a run.
+    def test_limits_off_starts_at_any_hour_on_the_first_provider(self):
+        off = {"nightly_limits": False}
+        self.assertEqual(self.decide(llm=["codex"], codex=(95, "2026-11-08T01:00"), minutes=10080, conf=off), "start full codex")
+        self.assertEqual(self.decide(llm=["codex"], conf=off), "start full codex")
+        self.assertEqual(self.decide(llm=["codex"], conf=off, last="2026-11-04T06:00"), "skip not due")
+
+    def test_limits_off_still_waits_for_an_exhausted_plan(self):
+        out = self.decide(llm=["codex"], codex=(100, "2026-11-08T01:00"), minutes=10080, conf={"nightly_limits": False})
+        self.assertEqual(out, "skip waiting for quota")
 
 
 class LaunchProvider(unittest.TestCase):

@@ -417,10 +417,12 @@ def run(base, state, current, args, db):
     scanned = memory.packets(db, directory, stamp - 1800, SESSION_BYTES)
     groups = list(batches(directory, db))
     provider = llm._order(conf(base))[0]
-    window = budget.caps(base, state, provider)[0]
-    if args.mode == "light":
-        window //= 3
-    cap = min(window, budget.week_left(base, state, provider, stamp))
+    cap = None  # `brain limits off`: no budget
+    if conf(base).get("nightly_limits", True):
+        window = budget.caps(base, state, provider)[0]
+        if args.mode == "light":
+            window //= 3
+        cap = min(window, budget.week_left(base, state, provider, stamp))
     if args.dry_run:
         print(f"sessions: {scanned}, batches: {len(groups)}")
         for n, (batch, size) in enumerate(groups, 1):
@@ -428,7 +430,7 @@ def run(base, state, current, args, db):
         overhead = len((PROMPTS / "harvest.md").read_bytes())
         estimate = sum((size + overhead) // 3 + OUTPUT_GUESS for _, size in groups) + (OUTPUT_GUESS if groups else 0)
         print(f"estimate: {estimate} units")
-        print(f"cap: {cap} units")
+        print("cap: off" if cap is None else f"cap: {cap} units")
         return 0
 
     llm.set_budget(cap)
