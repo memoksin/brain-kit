@@ -108,6 +108,10 @@ class GateCodex(unittest.TestCase):
 
     def test_weekly_window_spends_its_last_hour(self):
         self.assertEqual(self.decide(llm=["codex"], codex=(32, "2026-11-04T09:30"), minutes=10080), "start full codex")
+        # 4h50m before reset is a fresh 5h window, but the end of a weekly one.
+        late = dict(llm=["codex"], codex=(32, "2026-11-04T07:50", "2026-11-04T03:00"), now="2026-11-04T03:00")
+        self.assertEqual(self.decide(**late, minutes=300), "skip window just started")
+        self.assertEqual(self.decide(**late, minutes=10080), "start full codex")
 
     def test_weekly_window_keeps_five_hours_between_runs(self):
         out = self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00"), minutes=10080, last="2026-11-04T06:00")
