@@ -2,6 +2,7 @@
 import json
 from contextlib import closing
 import os
+import re
 import subprocess
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -250,7 +251,12 @@ class Nightly(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = [p for p in self.prompts() if "Harvest the inlined" in p]
         self.assertGreater(len(calls), 1)
-        self.assertTrue(all(len(p.encode("utf-8")) < 68000 for p in calls))
+        for call in calls:
+            sizes = [len(text.encode("utf-8")) for name, text in re.findall(
+                r'<file path="([^"]+)">\n(.*?)\n</file>', call, re.S) if name.endswith(".txt")]
+            self.assertTrue(sizes)
+            self.assertLessEqual(max(sizes), 30_000)
+            self.assertLessEqual(sum(sizes), 60_000)
         harvest = "".join(calls)
         for i in range(60):
             self.assertEqual(harvest.count(f"soru {i} "), 1)

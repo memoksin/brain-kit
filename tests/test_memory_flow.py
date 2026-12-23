@@ -56,7 +56,11 @@ class MemoryFlow(unittest.TestCase):
         self.assertIn("Failed on noisy", self.hook("qmd-hook", self.repo, prompt="Devam"))
 
     def test_external_folder_does_not_get_wiki(self):
-        self.assertEqual(self.hook("qmd-hook", self.root.parent, prompt="Atlas model results please"), "")
+        outside = self.root.parent / "outside" / "atlas"
+        outside.mkdir(parents=True)
+        self.assertEqual(self.hook("qmd-hook", outside, prompt="Atlas model results please"), "")
+        (self.root / "brain.json").write_text(json.dumps({"context_roots": [str(outside.parent)]}))
+        self.assertIn("Failed on noisy", self.hook("qmd-hook", outside, prompt="Atlas model results please"))
 
     def test_local_search_in_brain_without_qmd(self):
         self.assertIn("Failed on noisy", self.hook("qmd-hook", self.root, prompt="Atlas nasıl sonuç verdi?"))
