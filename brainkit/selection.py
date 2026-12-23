@@ -147,7 +147,7 @@ def select(base: Path, project: str, prompt: str, *, scoped=False, hints="") -> 
     scored = []
     for key, terms in docs.items():
         name = set(_tokens(key))
-        exact = len(key) >= 3 and f" {key} " in nprompt
+        exact = len(key) >= 3 and (f" {key} " in nprompt or " " + key.replace("-", " ") + " " in nprompt)
         match = bool(proj and set(proj) <= terms)
         score = 25 * exact + 7 * (key == project) + 4 * match
         score += min(5, 2 * len(terms & anchors))

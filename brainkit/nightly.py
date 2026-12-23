@@ -527,6 +527,16 @@ def run(base, state, current, args, db):
         unmerged = sum(read(p).count("<!-- box:") >= 2 for p in sessions.visible_files(base / "wiki", ".md"))
     status.update(ingested=ingested, ingest_failed=failed, unmerged=unmerged,
                   merge_failed=merge_failed, partial=stopped)
+    suite = state / "exam.jsonl"
+    exam_at = status.get("exam_at")
+    if suite.is_file() and not stopped and (type(exam_at) is not int or stamp - exam_at >= 7 * 86400):
+        from .exam import evaluate
+        try:
+            result = evaluate(base, suite)
+            status.update(exam=result, exam_at=stamp)
+            append(digest, f"Memory exam: {result['passed']}/{result['total']} (brain exam)\n")
+        except ERRORS as exc:
+            print(f"exam: {type(exc).__name__}", file=sys.stderr)
     probe.learn(state, provider)
     write_atomic(state / "nightly.json", json.dumps(status, indent=2) + "\n")
     if failed:
