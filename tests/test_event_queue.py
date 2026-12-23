@@ -1,6 +1,7 @@
 """Private queue safety, idempotence and recovery."""
 import json
 import os
+import subprocess
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -57,9 +58,14 @@ class Queue(unittest.TestCase):
         self.assertEqual(memory.packets(self.db, self.out, self.t, 30000), 0)
         self.assertEqual(memory.packets(self.db, self.out, self.t + 1, 30000), 1)
 
-    @unittest.skipIf(os.name == "nt", "Windows has no mode bits: the user profile's ACL protects the file")
     def test_database_is_private(self):
-        self.assertEqual((self.base / ".state/memory.sqlite3").stat().st_mode & 0o077, 0)
+        path = self.base / ".state/memory.sqlite3"
+        if os.name == "nt":  # no mode bits: the ACL inherited from the user profile must not name everyone
+            for sid in ("*S-1-1-0", "*S-1-5-11", "*S-1-5-32-545"):  # Everyone, Authenticated Users, Users
+                acl = subprocess.run(["icacls", str(path), "/findsid", sid], capture_output=True, text=True, check=True).stdout
+                self.assertNotIn(path.name, acl)
+        else:
+            self.assertEqual(path.stat().st_mode & 0o077, 0)
 
     def test_crash_replay(self):
         self.queue("one")
