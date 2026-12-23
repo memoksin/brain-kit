@@ -93,6 +93,8 @@ class Selection(unittest.TestCase):
     def test_missing_index_and_malformed_frontmatter(self):
         (self.wiki / "brain-kit.md").write_text("---\nnever shown")
         self.assertEqual(select(self.base, "", "brain-kit"), "")
+        (self.wiki / "brain-kit.md").write_text("- Capture uses hooks.")
+        self.assertIn("Capture uses hooks", select(self.base, "", "brain-kit"))
         (self.base / "index.md").unlink()
         self.assertEqual(select(self.base, "", "brain-kit"), "")
 

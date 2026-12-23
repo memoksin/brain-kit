@@ -97,7 +97,7 @@ minutes stay out of the harvest until the next eligible run.
   with quota left. The next provider takes over when a plan runs out, also
   without a budget. `brain limits on` restores the rules.
 - With limits on, a plan that reports a weekly window (ChatGPT Pro) starts in
-  quiet hours only.
+  quiet hours or in its last hour.
 - `harvest_model` and `ingest_model` in `brain.json` pick the tier: `haiku`
   (default), `sonnet` or `opus`. Codex maps them to Luna, Sol and Astra.
 

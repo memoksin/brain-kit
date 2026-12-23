@@ -16,6 +16,8 @@ class Metrics(unittest.TestCase):
         for key, calls in (("nightly", 2), ("session", 3), ("hybrid", 2)):
             self.assertEqual(result[key]["calls"], calls)
             self.assertEqual(result[key]["input_bytes"], 800 + calls * 10)
+        mixed = compare([("app", "a", 100), ("lib", "b", 100), ("app", "c", 100), ("lib", "d", 100)], 10, 600, 300)
+        self.assertEqual({k: v["calls"] for k, v in mixed.items()}, {"nightly": 1, "session": 4, "hybrid": 2})
         self.assertEqual(compare([], 10, 600, 300)["nightly"]["calls"], 0)
         self.assertEqual(compare([("x", "s", 1201)], 10, 600, 300)["hybrid"]["calls"], 3)
         with self.assertRaises(ValueError):

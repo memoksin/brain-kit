@@ -106,6 +106,9 @@ class GateCodex(unittest.TestCase):
     def test_weekly_window_waits_outside_quiet_hours(self):
         self.assertEqual(self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00"), minutes=10080), "skip waiting for quota")
 
+    def test_weekly_window_spends_its_last_hour(self):
+        self.assertEqual(self.decide(llm=["codex"], codex=(32, "2026-11-04T09:30"), minutes=10080), "start full codex")
+
     def test_weekly_window_keeps_five_hours_between_runs(self):
         out = self.decide(llm=["codex"], codex=(32, "2026-11-08T01:00"), minutes=10080, last="2026-11-04T06:00")
         self.assertEqual(out, "skip not due")
