@@ -43,6 +43,14 @@ class Feedback(unittest.TestCase):
             text = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if codex else r.stdout
             return text.partition("Selected wiki excerpts:")[2]
 
+    def assert_citations_promote(self):
+        self.mode("on")
+        for sid in ("positive-one", "positive-two"):
+            self.assertIn("[[bravo]]", self.hook(sid))
+            self.hook(sid, reply="[[bravo]]")
+        shown = self.hook("positive-probe")
+        self.assertLess(shown.index("[[bravo]]"), shown.index("[[alpha]]"))
+
     def test_shadow_then_learn_from_distinct_sessions_across_clients(self):
         self.assertIn("[[bravo]]", self.hook("private-session"))
         self.hook("private-session", reply="See [[bravo]].")
@@ -76,6 +84,7 @@ class Feedback(unittest.TestCase):
         path, = (self.root / ".state/recent").glob("*.feedback")
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [])
         self.assertTrue(self.hook("third").strip().startswith("> [[alpha]]"))
+        self.assert_citations_promote()
 
     def test_opposite_queries_and_expired_votes_keep_the_default(self):
         self.mode("on")
@@ -93,6 +102,11 @@ class Feedback(unittest.TestCase):
         self.assertTrue(first.strip().startswith("> [[alpha]]"))
         self.local["BRAIN_NOW"] = "2026-11-11T09:00:00"
         self.assertTrue(self.hook("four", prompt="do enable quota policy").strip().startswith("> [[alpha]]"))
+
+        path, = (self.root / ".state/recent").glob("*.feedback")
+        rows = json.loads(path.read_text())
+        self.assertEqual(len(rows), 1)
+        self.assertIs(rows[0][-1], False)
 
     def test_invalid_learning_state_is_not_trusted_or_rewritten(self):
         self.mode("on")
@@ -125,6 +139,7 @@ class Feedback(unittest.TestCase):
         index.write_text(original)
         order = self.hook("three")
         self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))
+        self.assert_citations_promote()
 
     def test_late_stop_does_not_vote(self):
         self.mode("on")
@@ -136,6 +151,7 @@ class Feedback(unittest.TestCase):
             self.hook(sid, reply="[[bravo]]")
         order = self.hook("new")
         self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))
+        self.assert_citations_promote()
 
     def test_votes_do_not_cross_resolved_projects_with_the_same_name(self):
         a, b = [self.root / folder / "atlas" for folder in ("first", "second")]
@@ -159,6 +175,7 @@ class Feedback(unittest.TestCase):
             self.hook(sid, reply="[[bravo]]")
         shown = self.hook("probe")
         self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))
+        self.assert_citations_promote()
 
     def test_learning_is_opt_in(self):
         (self.root / "brain.json").write_text(json.dumps({"context_roots": [str(self.root)]}))
@@ -167,6 +184,7 @@ class Feedback(unittest.TestCase):
             self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))
             self.hook(sid, reply="[[bravo]]")
         self.assertEqual(list((self.root / ".state/recent").glob("*.feedback")), [])
+        self.assert_citations_promote()
 
     def test_only_the_latest_prompt_can_earn_a_vote(self):
         self.mode("on")

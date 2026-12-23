@@ -67,6 +67,9 @@ class RecallFocus(unittest.TestCase):
             self.assertNotIn("Unrelated padding", text)
             self.assertNotIn("ten days", text)
             self.assertIn("Dashboard icon changed.", text)
+            broad = self.hook("manual backup backup", client, sid="broad-" + client)
+            self.assertIn("Unrelated padding", broad)
+            self.assertIn("Requires approval.", broad)
 
     def test_turkish_question_uses_english_topic_words(self):
         self.index.write_text("- [[policy]]: backup retention\n")

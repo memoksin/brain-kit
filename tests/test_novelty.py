@@ -8,6 +8,7 @@ from helpers import run, temp_root
 
 HERE = Path(__file__).resolve().parent
 OLD = "The archive requires manual approval before every export."
+CONTROL = "Local administrators retain the audit history for thirty days."
 NEW = "The archive permits automatic approval for internal exports."
 
 
@@ -40,6 +41,26 @@ class Novelty(unittest.TestCase):
         r = run("ingest", self.file.relative_to(self.root).as_posix(), root=self.root, env=self.local)
         self.assertEqual(r.returncode, 0, r.stderr)
         return r.stdout
+
+    def add_control(self, position):
+        with (self.root / "wiki/atlas.md").open("a", encoding="utf-8") as page:
+            page.write(f"## Choice {position}\n- {CONTROL} (raw/notes/first.md)\n")
+        with (self.root / "raw/notes/first.md").open("a", encoding="utf-8") as cited:
+            cited.write("\n"+CONTROL)
+
+    def assert_control_reused(self, position):
+        prompt = json.loads(self.calls.read_text(encoding="utf-8"))["stdin"]
+        self.assertNotIn(CONTROL, prompt)
+        receipt = json.loads((self.root / ".patches/merge.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["reused"], [position])
+
+    def assert_reuse_after_repair(self):
+        self.note(OLD)
+        self.file = self.file.with_name(self.file.stem + "-2.md")
+        self.ingest()
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 1)
+        rows = (self.root / ".patches/merge.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([json.loads(r)["reused"] for r in rows], [[], [0]])
 
     def test_same_source_replay_needs_no_search_or_model_but_lost_page_is_rebuilt(self):
         self.note(NEW)
@@ -82,26 +103,30 @@ class Novelty(unittest.TestCase):
         self.assertIn(NEW, page)
 
     def test_historical_and_medium_confidence_claims_stay_in_the_prompt(self):
-        self.note(OLD, NEW)
+        self.note(OLD, NEW, CONTROL)
         heading = "Earlier (2025-01-01): Choice 0"
         (self.root / "wiki/atlas.md").write_text(
             f"# Atlas\n## {heading}\n- {OLD} (raw/notes/first.md)\n"
             f"## Choice 1\n- {NEW} (raw/notes/first.md)\n", encoding="utf-8")
+        self.add_control(2)
         text = self.file.read_text(encoding="utf-8").replace("## Choice 0", "## "+heading)
         text = text.replace("## Choice 1\n- decision · confidence high", "## Choice 1\n- decision · confidence medium")
         self.assertEqual(text.count("confidence medium"), 1)
-        self.assertEqual(text.count("confidence high"), 1)
+        self.assertEqual(text.count("confidence high"), 2)
         self.file.write_text(text, encoding="utf-8")
         self.ingest()
         prompt = json.loads(self.calls.read_text())["stdin"]
         self.assertIn(NEW, prompt)
         self.assertIn(OLD, prompt)
+        self.assert_control_reused(2)
 
     def test_equal_bullets_with_different_titles_are_not_the_same_decision(self):
-        self.note(OLD)
+        self.note(OLD, CONTROL)
+        self.add_control(1)
         self.file.write_text(self.file.read_text(encoding="utf-8").replace("Choice 0", "Another deployment"), encoding="utf-8")
         self.ingest()
         self.assertIn(OLD, json.loads(self.calls.read_text())["stdin"])
+        self.assert_control_reused(1)
 
     def test_bad_mixed_patch_cannot_mark_new_information_as_done(self):
         self.note(OLD, NEW)
@@ -126,10 +151,14 @@ class Novelty(unittest.TestCase):
 
     def test_conflicting_project_cannot_suppress_an_exact_claim(self):
         self.note(OLD)
+        original = (self.root / "wiki/atlas.md").read_bytes()
         with (self.root / "wiki/atlas.md").open("a", encoding="utf-8") as page:
             page.write("- Enable sync.\n- Disable sync.\n")
         self.ingest()
         self.assertIn(OLD, json.loads(self.calls.read_text(encoding="utf-8"))["stdin"])
+
+        (self.root / "wiki/atlas.md").write_bytes(original)
+        self.assert_reuse_after_repair()
 
     def test_frontmatter_is_not_proof_and_immutable_source_changes_are_flagged(self):
         self.note(NEW)
@@ -181,10 +210,12 @@ class Novelty(unittest.TestCase):
         self.assertIn("missing", result.stderr)
 
     def test_partial_match_preserves_the_whole_decision(self):
-        self.note(OLD+"\n- "+NEW)
+        self.note(OLD+"\n- "+NEW, CONTROL)
+        self.add_control(1)
         self.ingest()
         prompt = json.loads(self.calls.read_text(encoding="utf-8"))["stdin"]
         self.assertIn("- "+OLD+"\n- "+NEW, prompt)
+        self.assert_control_reused(1)
 
     def test_missing_cited_raw_file_prevents_reuse(self):
         self.note(OLD)
@@ -192,3 +223,5 @@ class Novelty(unittest.TestCase):
         self.ingest()
         self.assertIn(OLD, json.loads(self.calls.read_text(encoding="utf-8"))["stdin"])
         self.assertEqual(json.loads((self.root / ".patches/merge.jsonl").read_text())["reused"], [])
+        (self.root / "raw/notes/first.md").write_text(OLD)
+        self.assert_reuse_after_repair()
