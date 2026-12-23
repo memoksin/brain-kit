@@ -17,6 +17,7 @@ from pathlib import Path
 from . import llm
 from .common import root, write_atomic
 from .merge import SLUG
+from .decisions import conflicts, historical
 
 FENCES = re.compile(r"^\s*```(?:json|markdown)?\s*|\s*```\s*$")
 CITE = re.compile(r"raw/[^\s);]+\.md")
@@ -152,7 +153,9 @@ def assemble(title, items, plan):
                 origs = [items[i - 1] for i in ids]
                 text = bullet(it.get("text"))
                 union = [set().union(*parts) for parts in zip(*map(refs, origs))] if origs else []
-                if 2 <= len(ids) <= 3 and text and refs(text) == union and all(keeps(text, o) for o in origs):
+                if (2 <= len(ids) <= 3 and text and refs(text) == union
+                        and not any(map(historical, origs + [text])) and not any(conflicts(origs + [text]))
+                        and all(keeps(text, o) for o in origs)):
                     lines.append(text); merges.append(tuple(ids))
                 else:
                     lines += origs

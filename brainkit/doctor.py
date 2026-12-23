@@ -7,12 +7,14 @@ import re
 from datetime import date, timedelta
 
 from . import common
+from .decisions import conflicts
 
 STALE_DAYS = 90
 SHOW = 5
 STRINGS = {
     "tr": {
         "header": "**Sağlık**",
+        "conflicts": "Olası karar çelişkileri",
         "unmerged": "Birleştirilemeyen sayfa",
         "skill": "Onay bekleyen skill önerisi",
         "preference": "Onay bekleyen tercih önerisi",
@@ -24,6 +26,7 @@ STRINGS = {
     },
     "en": {
         "header": "**Health**",
+        "conflicts": "Possible conflicting decisions",
         "unmerged": "Unmerged page",
         "skill": "Pending skill proposal",
         "preference": "Pending preference proposal",
@@ -48,10 +51,15 @@ def pending_proposals(path):
 
 def check(root, today, name):
     owner = "-".join(name.casefold().split())
-    pages = {p.stem: p.read_text(encoding="utf-8") for p in (root / "wiki").glob("*.md")}
+    wiki = root / "wiki"
+    if wiki.is_symlink():
+        raise ValueError("unsafe wiki")
+    pages = {p.stem: p.read_text(encoding="utf-8") for p in wiki.glob("*.md") if not p.is_symlink() and p.is_file()}
+    review = []
     index = (root / "index.md").read_text(encoding="utf-8") if (root / "index.md").exists() else ""
     linked, broken, titles, stale = set(), {}, {}, []
-    for slug, text in pages.items():
+    for slug, text in sorted(pages.items()):
+        review.extend(f"{slug}:{i}/{j}" for i, j in conflicts(text.splitlines()))
         for target in re.findall(r"\[\[([^\]|#]+)", re.sub(r"`[^`\n]*`", "", text)):
             target = target.strip()
             if target in pages:
@@ -70,7 +78,7 @@ def check(root, today, name):
     dupes = [" = ".join(sorted(v)) for v in titles.values() if len(v) > 1]
     unmerged = [s for s, t in pages.items() if t.count("<!-- box:") >= 2]
     inbox = root / "inbox"
-    return [("unmerged", sorted(unmerged)),
+    return [("unmerged", sorted(unmerged)), ("conflicts", review),
             ("skill", pending_proposals(inbox / "skill-proposals.md")),
             ("preference", pending_proposals(inbox / "preference-proposals.md")),
             ("broken", sorted(broken)), ("missing", sorted(missing)),
@@ -85,11 +93,14 @@ def report(results, strings):
 
 
 def main(argv) -> int:
-    argparse.ArgumentParser().parse_args(argv)
+    parser = argparse.ArgumentParser(prog="brain doctor")
+    parser.add_argument("--conflicts", action="store_true")
+    args = parser.parse_args(argv)
     root = common.root()
     conf = common.conf(root)
     strings = STRINGS["tr" if conf["language"] == "tr" else "en"]
-    text = report(check(root, date.fromisoformat(common.today()), conf["name"]), strings)
+    results = check(root, date.fromisoformat(common.today()), conf["name"])
+    text = "\n".join(dict(results)["conflicts"]) if args.conflicts else report(results, strings)
     if text:
         print(text)
     return 0
