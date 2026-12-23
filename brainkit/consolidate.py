@@ -252,12 +252,11 @@ def main(argv) -> int:
     p.set_defaults(fn=merge_slugs)
     p = sub.add_parser("rewrite")
     p.add_argument("-n", type=int, default=8)
-    p.set_defaults(fn=lambda args: rewrite(args.n))
+    p.set_defaults(fn=lambda args: int(any(rewrite(args.n))))
     a = ap.parse_args(argv)
     try:
         (root() / ".patches").mkdir(exist_ok=True)
-        a.fn(a)
+        return a.fn(a) or 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
         print(f"consolidate: {e}", file=sys.stderr)
         return 1
-    return 0

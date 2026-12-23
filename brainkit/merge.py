@@ -29,16 +29,18 @@ def one_line(s, field):
 
 
 def validate(patch):
-    pages = patch.get("pages")
+    pages = patch.get("pages") if isinstance(patch, dict) else None
     if not isinstance(pages, list) or not 1 <= len(pages) <= MAX_PAGES:
         raise MergeError(f"pages: need 1-{MAX_PAGES}")
     seen, out = set(), []
     for n, p in enumerate(pages):
+        if not isinstance(p, dict):
+            raise MergeError(f"pages[{n}] must be an object")
         slug = str(p.get("slug", "")).lower()
         if not SLUG.match(slug) or slug in seen:
             raise MergeError(f"pages[{n}].slug invalid or duplicate: {slug!r}")
         seen.add(slug)
-        if p.get("type") not in TYPES:
+        if not isinstance(p.get("type"), str) or p["type"] not in TYPES:
             raise MergeError(f"pages[{n}].type must be one of {sorted(TYPES)}")
         claims = p.get("claims")
         if not isinstance(claims, list) or not 1 <= len(claims) <= MAX_CLAIMS:
@@ -120,7 +122,11 @@ def merge(base, src, patch):
                    + "<!-- /box -->\n")
             if path.exists():
                 text = path.read_text(encoding="utf-8")
-                if f"<!-- box:{box_id} -->" in text:
+                marker = f"<!-- box:{box_id} -->"
+                if marker in text:
+                    body, end, _ = text.partition(marker)[2].partition("<!-- /box -->")
+                    if not end or not any(line.startswith("- ") and line.endswith(f"({src})") for line in body.splitlines()):
+                        raise MergeError(f"missing source citation in existing box on {p['slug']}")
                     skipped.append(p["slug"])
                     continue
                 writes[path] = add_source(text, src, date).rstrip("\n") + "\n\n" + box

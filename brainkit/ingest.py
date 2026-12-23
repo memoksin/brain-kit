@@ -1,4 +1,5 @@
 """Ingest one raw source, apply its validated patch, then consolidate the wiki."""
+import hashlib
 import io
 import json
 import subprocess
@@ -6,7 +7,7 @@ import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from . import consolidate, llm, merge, related
+from . import consolidate, llm, merge, novelty, related
 from .common import conf, root
 
 PROMPT = Path(__file__).resolve().parent.parent / "prompts" / "ingest.md"
@@ -19,6 +20,24 @@ def compact_related(text):
         if i >= 5 and line.startswith("- [[src-") and "]]:" in line:
             lines[i] = line.partition("]]:")[0] + "]]\n"
     return "".join(lines)
+
+
+def request(base, src, related_path, reduced):
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        status = related.main([src])
+    related_path.write_text(compact_related(buf.getvalue()), encoding="utf-8", newline="\n")
+    if status not in (0, 1):
+        raise RuntimeError(f"related exited with status {status}")
+    cfg = conf(base)
+    prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(cfg["name"])).replace("`me` page", f"`{cfg['profile']}` page")
+    task = f"{prompt}\nMake the wiki patch for `{src}`. Answer with the JSON object only."
+    files = [related_path.relative_to(base).as_posix()]
+    if reduced is None:
+        files.append(src)
+    else:
+        task += f'\n\n<file path="{src}">\n{reduced}\n</file>'
+    return llm.ask(task, files, model=cfg.get("ingest_model", "haiku"), stage="ingest")
 
 
 def main(argv, *, defer=False) -> int:
@@ -44,19 +63,20 @@ def main(argv, *, defer=False) -> int:
         patch = merge.under_root(base, patches / f"{rel.stem}.json")
         err = merge.under_root(base, patches / f"{rel.stem}.err")
         ledger = merge.under_root(base, patches / "merge.jsonl")
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            status = related.main([src])
-        related_path.write_text(compact_related(buf.getvalue()), encoding="utf-8", newline="\n")
-        # related exits 1 when no entries match, including on an empty wiki.
-        if status not in (0, 1):
-            return status
-
-        prompt = PROMPT.read_text(encoding="utf-8").replace("{name}", str(conf()["name"])).replace("`me` page", f"`{conf()['profile']}` page")
-        task = f"{prompt}\nMake the wiki patch for `{src}`. Answer with the JSON object only."
+        fingerprint = hashlib.sha256(source.read_bytes()).hexdigest()
+        filtered = novelty.filter_note(base, rel)
+        repeated = filtered[1] if filtered else []
+        if novelty.recorded(base, ledger, src, fingerprint, repeated):
+            print(json.dumps({"source": src, "unchanged": True}))
+            return 0 if defer else consolidate.main(["rewrite", "-n", "4"])
         try:
-            reply = llm.ask(task, [related_path.relative_to(base).as_posix(), src], model=conf(base).get("ingest_model", "haiku"), stage="ingest")
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
+            if filtered and not filtered[2]:
+                reply = novelty.with_provenance(None, rel, *filtered[:2])
+            else:
+                reply = request(base, src, related_path, filtered[2] if filtered else None)
+                if filtered:
+                    reply = novelty.with_provenance(reply, rel, *filtered[:2])
+        except (merge.MergeError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as e:
             patch.write_text("", encoding="utf-8", newline="\n")
             err.write_text(f"{e}\n", encoding="utf-8", newline="\n")
             raise
@@ -69,7 +89,7 @@ def main(argv, *, defer=False) -> int:
         return 1
 
     try:
-        result = json.dumps(merge.merge(base, src, patch))
+        result = json.dumps({**merge.merge(base, src, patch), "sha256": fingerprint, "reused": repeated})
         with ledger.open("a", encoding="utf-8", newline="\n") as f:
             f.write(result + "\n")
     except (merge.MergeError, OSError, ValueError, AttributeError, TypeError) as e:
