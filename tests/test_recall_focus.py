@@ -28,14 +28,28 @@ class RecallFocus(unittest.TestCase):
         return r.stdout
 
     def test_search_fallback_only_shows_new_evidence(self):
+        (self.root / "brain.json").write_text(json.dumps(dict(context_roots=[str(self.root)], recall_learning="on")))
+        (self.root / ".state").mkdir()
+        (self.root / ".state/nightly.lock").touch()
         page = self.wiki / "hidden.md"
         for client in ("claude", "codex"):
             page.write_text("- Initial evidence.\n")
             query = "missing search terms"
             self.assertIn("Initial evidence", self.hook(query, client))
+            votes, = (self.root / ".state/recent").glob("*.feedback")
+            self.assertEqual(len(json.loads(votes.read_text())), 1)
             self.assertEqual(self.hook(query, client), "")
+            stop = dict(cwd=str(self.root), session_id="session-" + client, hook_event_name="Stop",
+                        last_assistant_message="See [[hidden]]")
+            result = run("gate", root=self.root, stdin=json.dumps(stop))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(votes.read_text()), [])
             page.write_text("- Corrected evidence.\n")
             self.assertIn("Corrected evidence", self.hook(query, client))
+            self.assertEqual(len(json.loads(votes.read_text())), 1)
+            result = run("gate", root=self.root, stdin=json.dumps(dict(stop, last_assistant_message="Unrelated")))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(votes.read_text()), [])
 
     def test_strong_evidence_survives_truncation_without_changing_page_order(self):
         self.index.write_text("- [[backup-retention]]: backup retention overview\n- [[manual]]: backup retention\n")

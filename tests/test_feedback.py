@@ -76,6 +76,8 @@ class Feedback(unittest.TestCase):
         for sid in ("one", "two"):
             self.hook(sid, prompt="enable quota policy")
             self.hook(sid, reply="[[bravo]]")
+        trained = self.hook("trained", prompt="enable quota policy")
+        self.assertLess(trained.index("[[bravo]]"), trained.index("[[alpha]]"))
         first = self.hook("three", prompt="do not enable quota policy")
         self.assertTrue(first.strip().startswith("> [[alpha]]"))
         self.local["BRAIN_NOW"] = "2026-11-11T09:00:00"

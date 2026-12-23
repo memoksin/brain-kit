@@ -20,12 +20,13 @@ class Exam(unittest.TestCase):
         cases = [dict(prompt="quota policy", page="atlas", contains="requires approval"),
                  dict(prompt="quota policy", page="atlas", contains="secret"),
                  dict(prompt="xyzzy", page=None),
-                 dict(prompt="quota policy", page="other", contains="secret", project="atlas")]
+                 dict(prompt="quota policy", page="other", contains="secret", project="atlas"),
+                 dict(prompt="quota policy", page=None)]
         self.suite.write_text("\n".join(map(json.dumps, cases)))
         r = run("exam", root=self.base)
         self.assertEqual(r.returncode, 1, r.stderr)
         summary = json.loads(r.stdout)
-        self.assertEqual((summary["passed"], summary["total"], summary["failed"]), (2, 4, [2, 4]))
+        self.assertEqual((summary["passed"], summary["total"], summary["failed"]), (2, 5, [2, 4, 5]))
         self.assertEqual(summary["top1"], 1)
         self.assertEqual(summary["missing_page"], [4])
         self.assertEqual(summary["missing_answer"], [2])
@@ -46,12 +47,22 @@ class Exam(unittest.TestCase):
                      BRAIN_NOTIFY_LOG=str(self.base / "alerts"),
                      BRAIN_CLAUDE=str(Path(__file__).with_name("fake_claude.py")),
                      BRAIN_CODEX=str(Path(__file__).with_name("fake_codex.py")))
+        pending = self.base / "raw/notes/2026-12-10-nightly-demo.md"
+        pending.parent.mkdir(parents=True)
+        pending.write_text("A synthetic update.")
+        (self.base / "log.md").write_text("# Log\n")
+        patch = dict(pages=[dict(slug="src-demo", type="source", title="Update", index_line="Change.",
+                                 claims=["A synthetic update."])])
+        local.update(BRAIN_PROVIDER="claude", FAKE_CLAUDE_LOG=str(self.base / "calls"),
+                     FAKE_CLAUDE_REPLY=json.dumps(patch), FAKE_QMD_LOG=str(self.base / "search"))
         state = self.base / ".state/nightly.json"
         def check(day):
             r = run("nightly", root=self.base, env=dict(local, BRAIN_NOW=f"2026-12-{day}T08:00:00"))
             self.assertEqual(r.returncode, 0, r.stderr)
             return json.loads(state.read_text())["exam"]["failed"]
         self.assertEqual(check(10), [1])
+        self.assertEqual(json.loads(state.read_text())["ingested"], 1)
+        self.assertIn("A synthetic update.", (self.base / "wiki/src-demo.md").read_text())
         digest = (self.base / "inbox/digest/2026-12-10.md").read_text(encoding="utf-8")
         self.assertIn("Memory exam: 0/1", digest)
         self.assertNotIn("quota policy", digest)

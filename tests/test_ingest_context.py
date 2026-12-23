@@ -79,3 +79,14 @@ class IngestContext(unittest.TestCase):
         text, merged = assemble("Reports", items, plan)
         self.assertEqual(merged, [])
         self.assertTrue(all(item in text for item in items))
+
+    def test_inline_code_case_is_preserved_in_an_otherwise_valid_merge(self):
+        from brainkit.consolidate import assemble
+        items = ["- Read `ProjectID` from the configuration. (raw/a.md)",
+                 "- Read `ProjectID` from the configuration. (raw/b.md)"]
+        for code, expected in (("ProjectID", [(1, 2)]), ("projectid", [])):
+            plan = {"sections": [{"items": [
+                {"ids": [1, 2], "text": f"Read `{code}` from the configuration. (raw/a.md; raw/b.md)"}]}]}
+            text, merged = assemble("Setup", items, plan)
+            self.assertEqual(merged, expected)
+            self.assertIn("`ProjectID`", text)
