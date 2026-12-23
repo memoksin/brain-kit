@@ -234,7 +234,7 @@ def _codex(prompt, root, env, model, effort, timeout, cfg, rec=None):
         if kind == "item.completed" and item.get("type") == "agent_message":
             reply = item.get("text")
         elif kind == "turn.completed":
-            usage = event.get("usage") or {}
+            usage, error = event.get("usage") or {}, None  # a finished turn outlives its reconnect errors
         elif kind in ("turn.failed", "error"):
             error = (event.get("error") or event).get("message") or "failed"
     cached = (usage or {}).get("cached_input_tokens") or 0
