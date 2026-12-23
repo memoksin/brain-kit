@@ -3,6 +3,7 @@ import json
 from contextlib import closing
 import os
 import re
+import sqlite3
 import subprocess
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -234,6 +235,10 @@ class Nightly(unittest.TestCase):
         self.reply({"Harvest the inlined session files": "DONE harvest: 0 items from 1 files"})
         self.assertNotEqual(self.nightly().returncode, 0)
         self.assertTrue((self.root / ".patches/nightly/pending" / TXT).exists())
+        with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
+            status, body = db.execute("SELECT status,body FROM messages WHERE packet=?", (TXT,)).fetchone()
+        self.assertEqual(status, "queued")
+        self.assertIn("Widget'lar", body)
 
     def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)
@@ -266,7 +271,6 @@ class Nightly(unittest.TestCase):
         self.assertNotIn("bytes cut", harvest)
 
     def test_resume_replay_and_structured_evidence(self):
-        import sqlite3
         self.session()
         self.assertEqual(self.nightly().returncode, 0)
         self.env["BRAIN_NOW"] = "2026-11-21T13:00:00"
@@ -290,7 +294,7 @@ class Nightly(unittest.TestCase):
             packets = {}
             for packet, key in db.execute("SELECT packet,id FROM messages"):
                 packets.setdefault(packet, []).append(key)
-            self.assertTrue(sources)
+            self.assertEqual(list(sources), [TXT])
             for packet, keys in sources.items():
                 self.assertEqual(sorted(keys), sorted(packets[packet]))
         stages = {json.loads(line)["stage"] for line in (self.root / ".state/spend.jsonl").read_text().splitlines()}

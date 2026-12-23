@@ -141,3 +141,9 @@ class MemoryFlow(unittest.TestCase):
         local.mkdir()
         (self.root / "inbox/open.md").write_text("- [notes] sample task")
         self.assertIn("sample task", self.hook("qmd-hook", local, prompt="Devam"))
+        sibling = self.repo.parent / "plans"
+        sibling.mkdir()
+        data = dict(cwd=str(local), session_id="abc", hook_event_name="Stop", last_assistant_message="Next sort the blue notes.")
+        self.assertEqual(run("gate", root=self.root, env=self.env, stdin=json.dumps(data)).returncode, 0)
+        self.assertIn("blue notes", self.hook("qmd-hook", local, prompt="Devam", session_id="s1"))
+        self.assertNotIn("blue notes", self.hook("qmd-hook", sibling, prompt="Devam", session_id="s2"))
