@@ -76,7 +76,8 @@ minutes stay out of the harvest until the next eligible run.
   and their message fragments. This identifies the input range, not an exact
   quote. Completed rows release their text. Local run files and original
   transcripts can still contain sensitive data. Masking is best effort.
-- Nightly keeps full eligible prose. The standalone `brain sessions` command
+- Nightly keeps eligible prose. After fingerprinting, complete trailing
+  Codex memory citation envelopes are removed from unsplit assistant messages. The standalone `brain sessions` command
   still prints compact previews. The queue splits long text on UTF-8 boundaries,
   packs up to 30,000 bytes per packet and fills batches up to 60,000 bytes.
   Tool output, hidden reasoning and noninteractive sessions stay excluded.
@@ -85,6 +86,12 @@ minutes stay out of the harvest until the next eligible run.
   inbox items share one extraction. The localized digest and wiki patches
   still use models. Nightly consolidates eligible pages once after ingestion.
   Manual `brain ingest` continues to consolidate immediately.
+- Ingest retains every related slug and all topic descriptions. After the
+  first five hits, source summaries use their slug only. `brain related`
+  still shows full descriptions. During consolidation an earlier decision
+  can receive a date prefix, but its original wording must survive.
+  Numeric, code and English negation checks reject suspect merges and
+  preserve the original bullets. These checks cannot verify meaning.
 - Inspect `.patches/nightly/errors/` for packets that failed twice or waited
   more than a week. Run `brain nightly --retry-errors --dry-run` to preview
   the queue, then `brain nightly --retry-errors` to retry within the budget.

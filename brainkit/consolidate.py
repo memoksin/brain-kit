@@ -12,7 +12,6 @@ import json
 import re
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 
 from . import llm
@@ -85,7 +84,7 @@ Answer with JSON only: {{"sections": [{{"heading": "<short ## heading, or empty>
 An entry is one of:
 - <id>: the item as is.
 - {{"id": <id>, "text": "<item, starting 'Earlier (YYYY-MM-DD): '>"}}: two items contradict → the newer one wins and
-  comes first; the older one gets this form. Keep its citation and [[links]] unchanged. Raw paths start with their date.
+  comes first; prepend the date label to the older item without changing any of its text. Raw paths start with their date.
 - {{"ids": [<id>, <id>, ...], "text": "<one item>"}}: items that state the same fact or decision, even in other
   words (two sources often repeat one decision). The text keeps every detail of every item (numbers, names,
   commits, dates) and joins their citations: `(raw/a.md; raw/b.md)`. Merge all such duplicates, at most 3 ids each.
@@ -118,15 +117,20 @@ def keeps(merged, orig):
     strip = lambda t: CITE.sub("", t)
     m, o = strip(merged), strip(orig)
     words = lambda t: set(re.findall(r"\w+", t.lower()))
-    exact = set(re.findall(r"`[^`]+`", o)) | {w for w in words(o) if any(c.isdigit() for c in w)}
-    if any(x not in m.lower() for x in map(str.lower, exact)):
+    negation = re.compile(r"(?:\b(?:no|never|not|without|cannot|neither|nor)|n['’]t)\b\W*(\w*)")
+    if set(negation.findall(o.lower())) != set(negation.findall(m.lower())):
         return False
-    ow = words(o)
-    return not ow or len(ow & words(m)) / len(ow) >= 0.6
+    ow, mw = words(o), words(m)
+    if any(w not in mw for w in ow if any(c.isdigit() for c in w)):
+        return False
+    if not set(re.findall(r"`[^`]+`", o)) <= set(re.findall(r"`[^`]+`", m)):
+        return False
+    return not ow or len(ow & mw) / len(ow) >= 0.6
 
 
 def refs(text):
-    return [set(rx.findall(text)) for rx in (CITE, LINK)]
+    values = set(re.findall(r"[-+]?\d+(?:[.,]\d+)*%?", CITE.sub("", text)))
+    return [set(CITE.findall(text)), set(LINK.findall(text)), values]
 
 
 def assemble(title, items, plan):
@@ -159,8 +163,9 @@ def assemble(title, items, plan):
                 continue
             used.add(i)
             orig = items[i - 1]
-            same = text and all(Counter(rx.findall(text)) == Counter(rx.findall(orig)) for rx in (CITE, LINK))
-            lines.append(text if same else orig)
+            # A contradiction may add a date label, never rewrite the earlier decision.
+            prefix = re.match(r"- Earlier \(\d{4}-\d{2}-\d{2}\): ", text)
+            lines.append(text if prefix and text[prefix.end():] == orig[2:] else orig)
         if lines:
             if isinstance(sec, dict) and isinstance(sec.get("heading"), str) and sec["heading"].strip("# "):
                 out += [f"## {sec['heading'].lstrip('# ').strip()}"]

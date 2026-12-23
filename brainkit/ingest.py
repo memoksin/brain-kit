@@ -12,6 +12,15 @@ from .common import conf, root
 PROMPT = Path(__file__).resolve().parent.parent / "prompts" / "ingest.md"
 
 
+def compact_related(text):
+    """Keep every candidate slug and full topic descriptions, even for late rare-name matches."""
+    lines = text.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if i >= 5 and line.startswith("- [[src-") and "]]:" in line:
+            lines[i] = line.partition("]]:")[0] + "]]\n"
+    return "".join(lines)
+
+
 def main(argv, *, defer=False) -> int:
     if not argv or not argv[0]:
         print("usage: brain ingest raw/<path>.md", file=sys.stderr)
@@ -38,7 +47,7 @@ def main(argv, *, defer=False) -> int:
         buf = io.StringIO()
         with redirect_stdout(buf):
             status = related.main([src])
-        related_path.write_text(buf.getvalue(), encoding="utf-8", newline="\n")
+        related_path.write_text(compact_related(buf.getvalue()), encoding="utf-8", newline="\n")
         # related exits 1 when no entries match, including on an empty wiki.
         if status not in (0, 1):
             return status

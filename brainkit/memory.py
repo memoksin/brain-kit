@@ -72,7 +72,8 @@ def enqueue(db, project, sid, mtime, records, lower, upper, seen):
     for stamp, mid, line in events:
         for i, part in enumerate(fragments(line)):
             key = digest(sid, mid or stamp, i, part)
-            rows.append((key, sid, project, stamp, day, title, part))
+            body = harvest_text(part) if part == line else part
+            rows.append((key, sid, project, stamp, day, title, body))
     with db:
         db.executemany("""INSERT OR IGNORE INTO messages(id,sid,project,stamp,day,title,body)
                           VALUES (?,?,?,?,?,?,?)""", rows)
@@ -121,6 +122,19 @@ def scan(db, directory, start, end):
         seen = set()
         for project, sid, mtime, records in reader(home(), start, directory):
             enqueue(db, project, sid, mtime, records, utc(start), utc(end), seen)
+
+
+def harvest_text(body):
+    """Strip only a complete trailing assistant citation envelope, after queue fingerprinting."""
+    if body.startswith("AI: ") and body.rstrip().endswith("</oai-mem-citation>"):
+        prose, marker, tail = body.rpartition("\n<oai-mem-citation>")
+        if marker and re.fullmatch(
+            r"\s*<citation_entries>\r?\n(?:[\w./-]+\.md:\d+-\d+\|note=\[[^\r\n<>]*\]\r?\n)+"
+            r"</citation_entries>\s*<rollout_ids>\r?\n(?:[a-f0-9-]{36}\r?\n)*"
+            r"</rollout_ids>\s*</oai-mem-citation>\s*", tail
+        ):
+            return prose
+    return body
 
 
 def packets(db, directory, end, cap):
