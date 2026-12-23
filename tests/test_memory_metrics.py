@@ -30,7 +30,8 @@ class Metrics(unittest.TestCase):
         tmp, base = temp_root()
         self.addCleanup(tmp.cleanup)
         env = {"BRAIN_ROOT": str(base), "BRAIN_CLAUDE": str(Path(__file__).with_name("fake_claude.py")),
-               "FAKE_CLAUDE_LOG": str(base / "log")}
+               "FAKE_CLAUDE_LOG": str(base / "log"), "BRAIN_PROVIDER": "claude",
+               "BRAIN_CODEX": str(Path(__file__).with_name("fake_codex.py")), "FAKE_CODEX_LOG": str(base / "codex-log")}
         with patch.dict("os.environ", env), patch.object(llm, "_spent", 0):
             llm.ask("private content", stage="harvest")
         row = json.loads((base / ".state/spend.jsonl").read_text())

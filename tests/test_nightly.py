@@ -191,6 +191,17 @@ class Nightly(unittest.TestCase):
         self.assertEqual(self.nightly().returncode, 0)
         self.assertTrue(any("Widget'lar Windows'ta" in p for p in self.prompts()))
 
+    def test_limits_off_harvests_past_the_budget_that_stops_a_limited_run(self):
+        self.session()
+        tiny = {"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10}
+        self.conf(tiny)
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertEqual((self.state()["partial"], self.state()["pending"], self.prompts()), (True, 1, []))
+        self.conf({**tiny, "nightly_limits": False})
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertEqual((self.state()["partial"], self.state()["pending"], self.state()["items"]), (False, 0, 1))
+
     def test_harvest_is_cheap(self):
         self.session()
         (self.root / "inbox/open.md").write_text(
