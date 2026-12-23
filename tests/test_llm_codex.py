@@ -56,6 +56,11 @@ class LlmCodex(unittest.TestCase):
         self.assertIn("read-only", " ".join(a), "sandbox must be read-only")
         self.assertTrue(any("model_reasoning_effort" in x and "medium" in x for x in a), a)
 
+    def test_used_up_retries_go_to_the_next_provider(self):
+        self.conf(llm=["codex", "claude"])
+        r = self.call(env={"FAKE_CODEX_FAIL": "429"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "from claude"), r.stderr)
+
     def test_reply_after_a_reconnect_is_a_success(self):
         # 2026-12-23: a 429 that the CLI recovered from failed the call although the turn completed.
         self.conf(llm=["codex"])

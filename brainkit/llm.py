@@ -27,7 +27,7 @@ _ROLE = (
 )
 
 
-_LIMIT = re.compile(r"usage limit|rate limit|quota", re.I)
+_LIMIT = re.compile(r"usage limit|rate limit|quota|too many requests", re.I)
 _CREDIT = re.compile(r"credit balance|billing", re.I)
 _TIERS = {"haiku": "luna", "sonnet": "sol", "opus": "astra"}
 

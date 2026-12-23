@@ -5,7 +5,7 @@ current window (or under 5h ago without limit data), or the weekly unit budget i
 fresh limit data starts only after the window's first hour, with room under nightly_max_used, and either
 in a quiet hour or within the last hour before reset. Without data it starts a light run in a quiet hour
 or when the last success is 20h old. A plan with a longer window (ChatGPT Pro: a week) starts in a quiet hour.
-`nightly_limits: false` (brain limits off) drops the budget and waiting rules for the first provider.
+`nightly_limits: false` (brain limits off) drops the budget and waiting rules; the first provider with quota left runs.
 """
 import json
 import os
@@ -119,8 +119,10 @@ def decide(base, state, current):
             return "skip not due"
 
     if not settings.get("nightly_limits", True):
-        used = (limits.get(order[0]) or {}).get("used_percentage", 0)
-        return "skip waiting for quota" if used >= 100 else f"start full {order[0]}"
+        for provider in order:
+            if (limits.get(provider) or {}).get("used_percentage", 0) < 100:
+                return f"start full {provider}"
+        return "skip waiting for quota"
 
     if week_left(base, state, order[0], stamp) <= 0:
         return "skip weekly budget"

@@ -117,6 +117,12 @@ class GateCodex(unittest.TestCase):
         self.assertEqual(self.decide(llm=["codex"], conf=off), "start full codex")
         self.assertEqual(self.decide(llm=["codex"], conf=off, last="2026-11-04T06:00"), "skip not due")
 
+    def test_limits_off_uses_the_next_provider_when_the_first_is_exhausted(self):
+        full, off = (100, "2026-11-08T01:00"), {"nightly_limits": False}
+        self.assertEqual(self.decide(llm=["codex", "claude"], codex=full, minutes=10080, conf=off), "start full claude")
+        out = self.decide(llm=["codex", "claude"], codex=full, claude=(100, "2026-11-04T12:00"), minutes=10080, conf=off)
+        self.assertEqual(out, "skip waiting for quota")
+
     def test_limits_off_still_waits_for_an_exhausted_plan(self):
         out = self.decide(llm=["codex"], codex=(100, "2026-11-08T01:00"), minutes=10080, conf={"nightly_limits": False})
         self.assertEqual(out, "skip waiting for quota")

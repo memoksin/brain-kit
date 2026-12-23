@@ -93,8 +93,9 @@ minutes stay out of the harvest until the next eligible run.
 ## Nightly limits and models
 
 - `brain limits off` drops the nightly budget and the waiting rules. Runs then
-  start at any hour, at least five hours apart, on the first provider in `llm`.
-  An exhausted plan still stops them. `brain limits on` restores the rules.
+  start at any hour, at least five hours apart, on the first provider in `llm`
+  with quota left. The next provider takes over when a plan runs out, also
+  without a budget. `brain limits on` restores the rules.
 - With limits on, a plan that reports a weekly window (ChatGPT Pro) starts in
   quiet hours only.
 - `harvest_model` and `ingest_model` in `brain.json` pick the tier: `haiku`
