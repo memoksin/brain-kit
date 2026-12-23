@@ -211,6 +211,23 @@ class Nightly(unittest.TestCase):
         argv = next(c for c in calls if "Harvest the inlined" in c["stdin"])["argv"]
         self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
 
+    def test_codex_harvest_double_checks_every_kind(self):
+        self.session()
+        self.conf({"name": "Ayşe", "language": "en", "llm": ["codex"], "harvest_model": "sonnet", "ingest_model": "opus"})
+        log = self.root.parent / "codex.jsonl"
+        self.env.update(BRAIN_CODEX=str(HERE / "fake_codex.py"), FAKE_CODEX_LOG=str(log), FAKE_CODEX_REPLY=REPORT)
+        models = self.home / ".codex/models_cache.json"
+        models.parent.mkdir(parents=True, exist_ok=True)
+        models.write_text(json.dumps({"models": [{"slug": f"gpt-9-{t}", "visibility": "list"} for t in ("sol", "luna", "astra")]}))
+        self.nightly()
+        calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        harvest = next(c for c in calls if "Harvest the inlined" in c["stdin"])
+        self.assertIn("kind by kind", harvest["stdin"])
+        self.assertIn("gpt-9-sol", harvest["argv"])
+        self.assertIn("medium", " ".join(harvest["argv"]))
+        self.assertTrue(any("gpt-9-astra" in c["argv"] for c in calls), "ingest_model picks the ingest tier")
+        self.assertFalse(self.calls.exists(), "Claude is not called")
+
     def test_unaccounted_session_is_not_marked_done(self):
         self.session()
         self.reply({"Harvest the inlined session files": "DONE harvest: 0 items from 1 files"})

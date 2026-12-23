@@ -20,6 +20,10 @@ from .gate import LOCK_STALE, last_success
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 BATCH_BYTES = 60_000
+# 2026-12-23, four old batches: Codex took "fewer good items" literally and dropped decisions and open work.
+CODEX_HARVEST = """
+Before you answer, go through every file once more, kind by kind: each choice with its reason, each gotcha with its cause, each stated preference, each unfinished task and each finished `open.md` line is its own block. Do not merge separate facts into one block and do not drop one because it is small.
+"""
 SESSION_BYTES = 30_000
 PENDING_DAYS = 7
 OUTPUT_GUESS = 10_000  # units one harvest or digest reply costs, for --dry-run only
@@ -258,7 +262,9 @@ class Probe:
 def harvest(base, directory, groups, name, probe, db):
     """Return (report text, harvested files, failed files, files not tried because the budget ran out)."""
     prompt = (directory / "harvest-prompt.md").relative_to(base)
-    write_atomic(base / prompt, (PROMPTS / "harvest.md").read_text(encoding="utf-8").format(name=name))
+    codex = llm._order(conf(base))[0] == "codex"
+    write_atomic(base / prompt, (PROMPTS / "harvest.md").read_text(encoding="utf-8").format(name=name)
+                 + (CODEX_HARVEST if codex else ""))
     titles = open_titles(base, directory)
     model = conf(base).get("harvest_model", "haiku")
     reports, done, failed, deferred = [], [], [], []
@@ -269,7 +275,8 @@ def harvest(base, directory, groups, name, probe, db):
         key = memory.digest([(p.name, memory.digest(read(p))) for p in batch])
         report = None
         try:
-            raw = llm.ask("Harvest the inlined session files.", files, model=model, effort="low", tools=(), stage="harvest")
+            raw = llm.ask("Harvest the inlined session files.", files, model=model, effort="medium" if codex else "low",
+                          tools=(), stage="harvest")
             report = normalize_report(raw.rstrip("\n"))
             if report is None:
                 write_atomic(directory / f"batch-{n}.bad.md", raw)
