@@ -51,6 +51,7 @@ class Queue(unittest.TestCase):
         payload = dict(session_id="demo", transcript_path=str(path), cwd="/work/demo")
         with patch("brainkit.memory.home", return_value=self.base):
             memory.capture(self.base, dict(payload, session_id="wrong"))
+            memory.capture(self.base, dict(payload, cwd="/work/other"))
             self.assertFalse(self.rows())
             memory.capture(self.base, payload)
             memory.capture(self.base, payload)

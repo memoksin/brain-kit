@@ -159,7 +159,9 @@ class Nightly(unittest.TestCase):
         self.assertIn("Widget", (self.root / ".patches/nightly/errors" / TXT).read_text(encoding="utf-8"))
         self.env["BRAIN_NOW"] = "2026-11-21T17:00:00"
         before = len(self.prompts())
-        self.nightly()
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertEqual(self.ledger(), {TXT: "error"})
+        self.assertTrue((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertEqual(len(self.prompts()), before)
         self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
                     "Make the wiki patch": json.dumps(PATCH)})
@@ -167,7 +169,14 @@ class Nightly(unittest.TestCase):
         self.assertEqual(len(self.prompts()), before)
         self.assertTrue((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertEqual(self.ledger(), {TXT: "error"})
+        self.conf({"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10})  # too small to harvest: the text must survive
         self.assertEqual(self.nightly("--retry-errors").returncode, 0)
+        self.assertEqual(len(self.prompts()), before)
+        self.assertIn("Widget'lar", (self.root / ".patches/nightly/pending" / TXT).read_text(encoding="utf-8"))
+        self.assertEqual(self.ledger(), {TXT: "queued"})
+        self.conf({"name": "Ayşe", "language": "en"})
+        self.env["BRAIN_NOW"] = "2026-11-21T22:00:00"
+        self.assertEqual(self.nightly().returncode, 0)
         self.assertFalse((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertTrue(any("Widget'lar" in p for p in self.prompts()[before:]))
         with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
