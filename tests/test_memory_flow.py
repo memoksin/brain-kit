@@ -97,9 +97,10 @@ class MemoryFlow(unittest.TestCase):
 
     def test_unmatched_brain_query_falls_back_to_qmd(self):
         self.env.update(BRAIN_QMD=str(Path(__file__).with_name("fake_qmd.py")),
-                        FAKE_QMD_HITS="atlas", FAKE_QMD_LOG=str(self.root / "qmd.log"))
+                        FAKE_QMD_HITS="unindexed", FAKE_QMD_LOG=str(self.root / "qmd.log"))
+        (self.root / "wiki/unindexed.md").write_text("- Found by qmd only.\n")
         out = self.hook("qmd-hook", self.root, prompt="xyzzy quux abracadabra")
-        self.assertIn("Failed on noisy", out)
+        self.assertIn("Found by qmd only", out)
 
     def test_reply_is_quoted_and_bearer_masked(self):
         data = dict(cwd=str(self.repo), session_id="abc", hook_event_name="Stop",

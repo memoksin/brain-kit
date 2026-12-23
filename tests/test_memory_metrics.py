@@ -1,6 +1,8 @@
 """Offline comparison and opt-in per-call usage."""
 import json
+import os
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,6 +51,12 @@ class Metrics(unittest.TestCase):
         journal.mkdir(parents=True)
         (journal / "2026-12-15.md").write_text("Private finding")
         env = dict(HOME=str(base), USERPROFILE=str(base), BRAIN_NOW="2026-12-16T00:00:00")
+        chat = base / ".claude/projects/-work-demo/abcd1234.jsonl"
+        chat.parent.mkdir(parents=True)
+        chat.write_text(json.dumps({"type": "user", "uuid": "u1", "timestamp": "2026-12-15T10:00:00.000Z", "entrypoint": "cli",
+                                    "cwd": "/work/demo", "message": {"role": "user", "content": "Keep the widget"}}) + "\n")
+        t = datetime(2026, 12, 15, 12).timestamp()
+        os.utime(chat, (t, t))
         result = run("benchmark", "--decision", "found=private finding", root=base, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("private finding", result.stdout.lower())
@@ -56,5 +64,7 @@ class Metrics(unittest.TestCase):
         self.assertTrue(report["recall"]["found"])
         self.assertEqual(report["observed"]["repair"]["retries"], 1)
         self.assertEqual(report["observed"]["repair"]["input"], 200)
-        self.assertEqual(report["compare"]["nightly"]["calls"], 0)
+        self.assertEqual(report["compare"]["nightly"]["calls"], 1)
+        self.assertEqual((report["replay"]["fragments"], report["replay"]["calls"]), (1, 1))
+        self.assertEqual((report["replay"]["unassigned"], report["replay"]["repeat"]), (0, 0))
         self.assertEqual(run("benchmark", "--cap", "0", root=base, env=env).returncode, 2)

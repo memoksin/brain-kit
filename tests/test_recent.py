@@ -92,8 +92,16 @@ class Recent(unittest.TestCase):
         folder.mkdir(parents=True)
         other = folder / "settings.json"
         other.write_text("{}")
-        capture(self.base, self.project, self.data)
-        self.assertTrue(other.is_file())
+        old = self.base / "old"
+        old.mkdir()
+        with patch.dict("os.environ", BRAIN_NOW="2026-01-01T10:00:00"):
+            capture(self.base, old, self.data)
+        self.assertEqual(len(list(folder.glob("*.json"))), 2)
+        with patch.dict("os.environ", BRAIN_NOW="2026-02-01T10:00:00"):
+            capture(self.base, self.project, self.data)
+            self.assertIn("Next use B.", recent(self.base, self.project))
+        self.assertEqual(len(list(folder.glob("*.json"))), 2)
+        self.assertEqual(other.read_text(), "{}")
 
     def test_long_turn_keeps_mid_message_decision_and_next_action(self):
         message = "p" * 2500 + "\n- Karar: Bu modeli bırak.\nNext: measure on B.\n" + "z" * 2500
