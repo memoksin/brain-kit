@@ -56,7 +56,10 @@ class Queue(unittest.TestCase):
         self.assertEqual(len(self.rows()), 1)
         self.assertEqual(memory.packets(self.db, self.out, self.t, 30000), 0)
         self.assertEqual(memory.packets(self.db, self.out, self.t + 1, 30000), 1)
-        self.assertFalse(os.name != "nt" and (self.base / ".state/memory.sqlite3").stat().st_mode & 0o077)
+
+    @unittest.skipIf(os.name == "nt", "Windows has no mode bits: the user profile's ACL protects the file")
+    def test_database_is_private(self):
+        self.assertEqual((self.base / ".state/memory.sqlite3").stat().st_mode & 0o077, 0)
 
     def test_crash_replay(self):
         self.queue("one")
@@ -67,6 +70,8 @@ class Queue(unittest.TestCase):
         with patch.object(nightly, "today", return_value="2026-11-20"), patch.object(nightly.llm, "ask", return_value=answer) as ask:
             text, done, _, _ = nightly.harvest(self.base, self.out, list(nightly.batches(self.out)),
                                                 "Test", lambda: None, self.db)
+            with memory.database(self.base) as reopened:  # a second connection sees committed rows only
+                self.assertEqual(reopened.execute("SELECT count(*) FROM reports").fetchone()[0], 1)
             self.queue("two", sid="abcdef01-extra")
             memory.packets(self.db, self.out, self.t + 1, 30000)
             self.assertEqual(len(list(self.out.glob("*.txt"))), 2)
