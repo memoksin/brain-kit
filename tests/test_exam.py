@@ -69,6 +69,7 @@ class Exam(unittest.TestCase):
         self.assertNotIn("missing", digest)
         self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="approval")))
         self.assertEqual(check(11), [1])
+        self.assertEqual(check(16), [1])
         self.assertEqual(check(17), [])
 
     def test_multiword_name_recovers_hyphenated_page_despite_generic_matches(self):

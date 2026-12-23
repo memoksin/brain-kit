@@ -1,4 +1,5 @@
 """Model calls may be avoided only with verifiable local evidence."""
+import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -71,6 +72,9 @@ class Novelty(unittest.TestCase):
         self.assertIn(NEW, prompt)
         self.assertIn(OLD.replace("every", "each"), prompt)
         self.assertEqual(self.file.read_bytes(), before)
+        receipt = json.loads((self.root / ".patches/merge.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["sha256"], hashlib.sha256(before).hexdigest())
+        self.assertEqual(receipt["reused"], [0])
         page = (self.root / "wiki/src-second.md").read_text()
         self.assertIn("[[atlas]]", page)
         self.assertIn(NEW, page)

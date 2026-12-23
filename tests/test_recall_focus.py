@@ -56,12 +56,13 @@ class RecallFocus(unittest.TestCase):
         (self.wiki / "backup-retention.md").write_text("- Dashboard icon changed.\n")
         filler = "- " + "Unrelated padding. " * 15 + "\n"
         (self.wiki / "manual.md").write_text(
-            "- Noise. (raw/backup-retention.md)\n" + filler * 3 + "- Backup retention is fourteen days. (raw/rules.md)\n"
+            "- Requires approval.\n- Noise. (raw/backup-retention.md)\n" + filler * 3 + "- Backup retention is fourteen days. (raw/rules.md)\n"
             "- Earlier (2020-01-01): Backup retention was ten days.\n")
         for client in ("claude", "codex"):
             text = self.hook("backup retention", client)
             self.assertIn("fourteen days. (raw/rules.md)", text)
             self.assertLess(text.index("[[backup-retention]]"), text.index("[[manual]]"))
+            self.assertLess(text.index("fourteen days."), text.index("Requires approval."))
             self.assertNotIn("Noise.", text)
             self.assertNotIn("Unrelated padding", text)
             self.assertNotIn("ten days", text)

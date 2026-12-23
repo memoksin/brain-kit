@@ -95,12 +95,21 @@ class Feedback(unittest.TestCase):
         self.assertTrue(self.hook("four", prompt="do enable quota policy").strip().startswith("> [[alpha]]"))
 
     def test_invalid_learning_state_is_not_trusted_or_rewritten(self):
-        self.hook("one")
+        self.mode("on")
+        for sid in ("one", "two"):
+            self.assertIn("[[bravo]]", self.hook(sid))
+            self.hook(sid, reply="[[bravo]]")
         path, = (self.root / ".state/recent").glob("*.feedback")
         rows = json.loads(path.read_text())
-        rows[0][-1] = "false"
+        self.assertEqual(len(rows), 2)
+        trained = self.hook("control")
+        self.assertLess(trained.index("[[bravo]]"), trained.index("[[alpha]]"))
+        for row in rows:
+            self.assertIs(row[-1], True)
+            row[-1] = "false"
         path.write_text(json.dumps(rows))
-        self.assertIn("[[alpha]]", self.hook("another"))
+        fallback = self.hook("another")
+        self.assertLess(fallback.index("[[alpha]]"), fallback.index("[[bravo]]"))
         self.assertEqual(json.loads(path.read_text()), rows)
 
     def test_citing_a_page_not_delivered_for_the_pending_prompt_earns_no_vote(self):
@@ -158,3 +167,17 @@ class Feedback(unittest.TestCase):
             self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))
             self.hook(sid, reply="[[bravo]]")
         self.assertEqual(list((self.root / ".state/recent").glob("*.feedback")), [])
+
+    def test_only_the_latest_prompt_can_earn_a_vote(self):
+        self.mode("on")
+        latest = "quota policy details"
+        page = self.root / "wiki/bravo.md"
+        for sid in ("one", "two"):
+            self.assertIn("[[bravo]]", self.hook(sid))
+            page.write_text(f"- Updated choice for {sid}.\n")
+            self.assertIn("[[bravo]]", self.hook(sid, prompt=latest))
+            self.hook(sid, reply="[[bravo]]")
+        old = self.hook("old")
+        new = self.hook("new", prompt=latest)
+        self.assertLess(old.index("[[alpha]]"), old.index("[[bravo]]"))
+        self.assertLess(new.index("[[bravo]]"), new.index("[[alpha]]"))
