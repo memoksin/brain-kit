@@ -33,7 +33,7 @@ def run(argv):
         if not prompt or prompt.startswith(("/", "!")) or "<task-notification>" in prompt:
             return 0
         project = project_for(base, payload)
-        if project and (evidence(base, project, prompt) or project != base):
+        if project and (evidence(base, project, prompt, payload.get("session_id")) or project != base):
             return 0
         if len(prompt) < 15 or not Path(cwd).resolve().is_relative_to(base):
             return 0

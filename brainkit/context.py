@@ -62,12 +62,13 @@ def quote(text):
     return "\n".join("> " + re.sub(r"[\x00-\x1f\x7f]", " ", line) for line in text.splitlines())
 
 
-def evidence(base, project, prompt=None):
+def evidence(base, project, prompt=None, sid=None):
     history = recent(base, project)
     parts = []
     notes = ""
-    if history:
-        parts.append("Recent assistant replies, newest first:\n" + quote(history))
+    shown = recent(base, project, skip=sid) if sid else history
+    if shown:
+        parts.append("Recent assistant replies, newest first:\n" + quote(shown))
     if prompt is not None:
         name = "brain" if project == base else slug(project.name)
         tasks = base / "inbox/open.md"

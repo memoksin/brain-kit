@@ -60,7 +60,7 @@ def _load(path, at):
         for it in items:
             ts = datetime.fromisoformat(it["ts"])
             if isinstance(it["text"], str) and it["text"] and timedelta() <= at - ts < TTL:
-                out.append({"ts": it["ts"], "text": it["text"]})
+                out.append({"ts": it["ts"], "text": it["text"], "sid": it.get("sid")})
         return out
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return []
@@ -108,7 +108,7 @@ def capture(base: Path, project: Path, payload: dict) -> None:
             with ignore.open("x", encoding="utf-8") as f:
                 f.write("*\n")
         items = [i for i in _load(path, at) if i["text"] != text]
-        items.insert(0, {"ts": at.isoformat(timespec="seconds"), "text": text})
+        items.insert(0, {"ts": at.isoformat(timespec="seconds"), "text": text, "sid": payload.get("session_id")})
         _store(path, items[:KEEP])
         os.chmod(path, 0o600)
         for other in folder.glob("*.json"):
@@ -118,8 +118,9 @@ def capture(base: Path, project: Path, payload: dict) -> None:
                 other.unlink(missing_ok=True)
 
 
-def recent(base: Path, project: Path) -> str:
-    items = _load(_file(base, project), now())
+def recent(base: Path, project: Path, skip=None) -> str:
+    """Newest replies in the project; `skip` leaves out the session that already has them in context."""
+    items = [i for i in _load(_file(base, project), now()) if skip is None or i["sid"] != skip]
     out = ""
     for item in items[:KEEP]:
         remaining = CAP - len(out)

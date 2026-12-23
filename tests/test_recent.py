@@ -22,6 +22,14 @@ class Recent(unittest.TestCase):
         capture(self.base, self.project, self.data)
         self.assertEqual(recent(self.base, self.project).count("Next use B."), 1)
 
+    def test_a_session_does_not_get_its_own_replies_back(self):
+        capture(self.base, self.project, self.data)
+        capture(self.base, self.project, dict(self.data, session_id="other", last_assistant_message="From another chat."))
+        shown = recent(self.base, self.project, skip="test")
+        self.assertIn("From another chat.", shown)
+        self.assertNotIn("Next use B.", shown)
+        self.assertIn("Next use B.", recent(self.base, self.project))
+
     def test_same_basename_is_not_same_project(self):
         other = self.base / "two" / "demo"
         other.mkdir(parents=True)
