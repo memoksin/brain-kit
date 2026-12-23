@@ -99,9 +99,11 @@ class Selection(unittest.TestCase):
         self.assertEqual(select(self.base, "", "brain-kit"), "")
 
     def test_private_blocks_and_raw_instructions_are_omitted(self):
-        (self.wiki / "atlas.md").write_text("# Atlas\n- Valid.\n```\nsecret code\n```\n<!-- hidden -->\n")
+        (self.wiki / "atlas.md").write_text("# Atlas\n- Valid.\n```\nsecret code\n```\n<!-- hidden -->\n- Raw: topic rawmarker\n- Transcript topic talkmarker\n")
         (self.base / "index.md").write_text("- [[atlas]]: topic\n- [[../unsafe]]: topic\n")
         out = select(self.base, "atlas", "topic")
         self.assertIn("Valid.", out)
         self.assertNotIn("secret code", out)
         self.assertNotIn("hidden", out)
+        self.assertNotIn("rawmarker", out)
+        self.assertNotIn("talkmarker", out)

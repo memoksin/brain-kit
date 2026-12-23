@@ -43,6 +43,7 @@ class Recent(unittest.TestCase):
         other = self.base / "two" / "demo"
         other.mkdir(parents=True)
         capture(self.base, self.project, self.data)
+        self.assertIn("Next use B.", recent(self.base, self.project))
         self.assertEqual(recent(self.base, other), "")
 
     def test_expires_after_seven_days(self):
