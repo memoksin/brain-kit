@@ -53,13 +53,21 @@ class MemoryFlow(unittest.TestCase):
         codex = home / ".codex/sessions/rollout-codex-1.jsonl"
         for path in (claude, codex):
             path.parent.mkdir(parents=True)
-        claude.write_text(json.dumps(dict(type="user", uuid="u1", timestamp=stamp, entrypoint="cli", cwd=str(self.repo),
-                                          message=dict(role="user", content=f"claude choice {secret}"))) + "\n")
+        first = dict(type="user", uuid="u1", timestamp=stamp, entrypoint="cli", cwd=str(self.repo),
+                     message=dict(role="user", content=f"claude choice {secret}"))
+        claude.write_text("".join(json.dumps(row) + "\n" for row in (
+            first,
+            dict(first, type="assistant", uuid="a1", message=dict(role="assistant", content=[dict(type="thinking", thinking="HIDDEN")])),
+            dict(first, uuid="u2", message=dict(role="user", content=[dict(type="tool_result", tool_use_id="t", content="HIDDEN")])))))
+        headless = claude.with_name("claude-2.jsonl")
+        headless.write_text(json.dumps(dict(first, entrypoint="sdk-cli")) + "\n")
         codex.write_text("".join(json.dumps(row) + "\n" for row in (
             dict(type="session_meta", payload=dict(id="codex-1", cwd=str(self.repo))),
             dict(type="response_item", timestamp=stamp, payload=dict(type="message", role="user", content=[
-                dict(type="input_text", text=f"codex choice {secret}")])))))
-        for sid, path in (("claude-1", claude), ("codex-1", codex)):
+                dict(type="input_text", text=f"codex choice {secret}")])),
+            dict(type="response_item", timestamp=stamp, payload=dict(type="reasoning", summary=[dict(type="summary_text", text="HIDDEN")])),
+            dict(type="response_item", timestamp=stamp, payload=dict(type="function_call_output", call_id="c", output="HIDDEN")))))
+        for sid, path in (("claude-1", claude), ("claude-2", headless), ("codex-1", codex)):
             data = dict(cwd=str(self.repo), session_id=sid, hook_event_name="Stop", transcript_path=str(path),
                         last_assistant_message="Done.")
             for _ in range(2):
@@ -70,6 +78,8 @@ class MemoryFlow(unittest.TestCase):
         self.assertIn("claude choice", rows["claude-1"])
         self.assertIn("codex choice", rows["codex-1"])
         self.assertNotIn(secret, str(rows))
+        self.assertNotIn("HIDDEN", str(rows))
+        self.assertNotIn("claude-2", rows)
 
     def test_a_session_sees_each_note_once_until_compaction(self):
         self.stop()

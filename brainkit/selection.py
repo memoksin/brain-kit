@@ -73,7 +73,7 @@ def _safe_file(root: Path, path: Path):
 def _read(path: Path, limit=MAX_READ) -> str:
     try:
         with open(path, "rb") as f:
-            return f.read(limit).decode("utf-8", "replace")
+            return f.read(limit).decode("utf-8", "replace").replace("\r\n", "\n")
     except OSError:
         return ""
 

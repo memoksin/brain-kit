@@ -159,7 +159,9 @@ class Nightly(unittest.TestCase):
         self.assertIn("Widget", (self.root / ".patches/nightly/errors" / TXT).read_text(encoding="utf-8"))
         self.env["BRAIN_NOW"] = "2026-11-21T17:00:00"
         before = len(self.prompts())
-        self.nightly()
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertEqual(self.ledger(), {TXT: "error"})
+        self.assertTrue((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertEqual(len(self.prompts()), before)
         self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
                     "Make the wiki patch": json.dumps(PATCH)})
@@ -167,9 +169,33 @@ class Nightly(unittest.TestCase):
         self.assertEqual(len(self.prompts()), before)
         self.assertTrue((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertEqual(self.ledger(), {TXT: "error"})
+        self.conf({"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10})  # too small to harvest: the text must survive
         self.assertEqual(self.nightly("--retry-errors").returncode, 0)
+        self.assertEqual(len(self.prompts()), before)
+        self.assertIn("Widget'lar", (self.root / ".patches/nightly/pending" / TXT).read_text(encoding="utf-8"))
+        self.assertEqual(self.ledger(), {TXT: "queued"})
+        self.conf({"name": "Ayşe", "language": "en"})
+        self.env["BRAIN_NOW"] = "2026-11-21T22:00:00"
+        self.assertEqual(self.nightly().returncode, 0)
         self.assertFalse((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertTrue(any("Widget'lar" in p for p in self.prompts()[before:]))
+        with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
+            self.assertEqual(db.execute("SELECT packet,status,body FROM messages").fetchall(), [(TXT, "done", None)])
+
+    def test_run_after_a_crash_publishes_the_saved_report_without_a_second_harvest(self):
+        self.session()
+        journal = self.root / "inbox/journal"
+        journal.write_text("in the way", encoding="utf-8")  # publishing fails after the harvest reply is saved
+        self.assertNotEqual(self.nightly().returncode, 0)
+        self.assertEqual(self.ledger(), {TXT: "queued"})
+        journal.unlink()
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        r = self.nightly()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sum("Harvest the inlined" in p for p in self.prompts()), 1)
+        self.assertEqual((journal / "2026-11-21.md").read_text(encoding="utf-8").count("### Widgets need Windows"), 1)
+        self.assertEqual(len(list((self.root / "raw/notes").glob("*.md"))), 1)
+        self.assertEqual(self.ledger(), {TXT: "done"})
 
     def test_pending_older_than_a_week_is_dropped(self):
         old = self.root / ".patches/nightly/pending/2026-11-10-Developer-old-aaaa1111.txt"
@@ -243,7 +269,9 @@ class Nightly(unittest.TestCase):
         self.nightly()
         calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         harvest = next(c for c in calls if "Harvest the inlined" in c["stdin"])
-        self.assertIn("kind by kind", harvest["stdin"])
+        for part in ("kind by kind", "each choice with its reason", "each gotcha with its cause", "each stated preference",
+                     "each unfinished task", "each finished `open.md` line"):
+            self.assertIn(part, harvest["stdin"])
         ingest = next(c for c in calls if "Make the wiki patch" in c["stdin"])
         self.assertEqual([c["argv"][c["argv"].index("-m") + 1] for c in (harvest, ingest)], ["gpt-9-sol", "gpt-9-astra"])
         self.assertIn("medium", " ".join(harvest["argv"]))
@@ -308,10 +336,16 @@ class Nightly(unittest.TestCase):
         r = run("gate", root=self.root, env=self.env, stdin=json.dumps(payload))
         self.assertIn("skip running", r.stdout)
         self.assertEqual(len(self.ledger()), 1, "Stop queued it")
+        t = datetime.fromisoformat(NOW) - timedelta(hours=1)
+        row.update(uuid="u2", timestamp=t.astimezone(timezone.utc).isoformat(), message={"role": "user", "content": "AFTER STOP"})
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+        os.utime(path, (t.timestamp(), t.timestamp()))
         lock.unlink()
         self.env["FAKE_EMPTY_PACKETS"] = "1"
         self.assertEqual(self.nightly().returncode, 0)
-        self.assertEqual("".join(p for p in self.prompts() if "Harvest the inlined" in p).count("Widget'lar"), 1)
+        harvest = "".join(p for p in self.prompts() if "Harvest the inlined" in p)
+        self.assertEqual((harvest.count("Widget'lar"), harvest.count("AFTER STOP")), (1, 1))
 
     def test_first_queue_run_starts_at_the_old_checkpoint(self):
         self.session()
