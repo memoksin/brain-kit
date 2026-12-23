@@ -48,6 +48,10 @@ paths starting with `~/`. Each entry includes all of its descendants.
   its own replies. Compaction or a new session resets this. Prompts can also receive open work and excerpts from up to three
   wiki pages. Selection uses the local index, names in the prompt and recent
   messages, and a small Turkish-to-English vocabulary. It runs without a model.
+  When a current claim matches two or more distinct terms, direct matches
+  come first. The excerpt keeps matching claims and recognizable constraints
+  within the existing cap. Source filenames alone do not boost a claim.
+  Search the original page for complete context and historical decisions.
 - The brain folder searches the full wiki and falls back to qmd on longer
   unmatched prompts. Other folders use the project's slug, linked pages and
   nightly sources. Wiki and task matching use names, so keep unrelated projects

@@ -4,6 +4,7 @@ from collections import Counter
 from math import log
 from pathlib import Path
 
+from .recent import _clip
 from .sessions import mask
 
 MAX_CHARS = 2400
@@ -14,6 +15,10 @@ MIN_SCORE = 3.0
 
 _SLUG_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _LINK = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
+_CONSTRAINT = re.compile(
+    r"\b(?:never|must|only|except|unless|cannot|not|requires?|without|avoid|forbidden|"
+    r"asla|yalnızca|sadece|gerekli|yasak|olmadan)\b", re.I
+)
 _WORD = re.compile(r"[a-z0-9]+")
 _TR = str.maketrans({"ı": "i", "İ": "i", "ş": "s", "Ş": "s", "ğ": "g", "Ğ": "g",
                      "ü": "u", "Ü": "u", "ö": "o", "Ö": "o", "ç": "c", "Ç": "c"})
@@ -27,6 +32,8 @@ _TERMS = {
     "dogruluk": "accuracy", "bakis": "gaze", "kalibrasyon": "calibration",
     "hafiza": "memory", "bellek": "memory", "baglam": "context", "arama": "search",
     "gece": "nightly", "oturum": "session", "muzik": "music", "sinav": "exam",
+    "yedekle": "backup", "saklama": "retention", "maliyet": "cost", "butce": "budget",
+    "dogrula": "validation", "olcum": "measurement", "gecikme": "latency", "kota": "quota",
     "topla": "collection", "karsilastir": "comparison", "sonuc": "results", "deney": "experiment",
 }
 
@@ -88,7 +95,10 @@ def _body_lines(text: str) -> list:
             continue
         if fenced or not s or s.startswith("<!--") or re.match(r"(?i)^(raw|transcript)\b", s.lstrip("#- ").strip()):
             continue
-        out.append(s)
+        if ln[0].isspace() and out and out[-1].startswith(("- ", "* ")):
+            out[-1] += " " + s
+        else:
+            out.append(s)
     return out
 
 
@@ -181,6 +191,7 @@ def project_pages(wiki_root, keys, project, linked):
 
 def excerpts(wiki_root, keys, tokens):
     blocks = []
+    terms = set(tokens)
     if wiki_root.is_symlink():
         return ""
     for slug in keys:
@@ -196,11 +207,19 @@ def excerpts(wiki_root, keys, tokens):
             continue
         rank = []
         for i, ln in enumerate(lines):
-            lt = set(_tokens(ln))
-            ov = sum(1 for t in tokens if _hit(t, lt))
+            # A matching source filename is not evidence in the claim itself.
+            lt = set(_tokens(re.sub(r"raw/[^\s);]+\.md", "", ln)))
+            ov = sum(1 for t in terms if _hit(t, lt))
             stale = ln.lstrip("- ").lower().startswith(("earlier", "previously", "superseded"))
             rank.append((stale, -ov, ln.startswith("#"), i))
-        picked = sorted(i for _, _, _, i in sorted(rank)[:4])
-        body = "\n".join(lines[i][:MAX_LINE] for i in picked)
+        rank.sort()
+        strength = max((-score for stale, score, heading, _ in rank if not stale and not heading), default=0)
+        if strength >= 2:
+            # Put direct evidence ahead of filler before applying the character cap.
+            picked = [i for stale, score, heading, i in rank
+                      if not stale and not heading and (score < 0 or _CONSTRAINT.search(lines[i]))][:4]
+        else:
+            picked = sorted(i for _, _, _, i in rank[:4])
+        body = "\n".join(_clip(lines[i], MAX_LINE) for i in picked)
         blocks.append(f"[[{slug}]]\n{body[:745]}")
     return "\n\n".join(blocks)[:MAX_CHARS]

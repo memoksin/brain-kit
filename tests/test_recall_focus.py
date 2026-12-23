@@ -1,0 +1,81 @@
+"""Public prompt hook checks in both client formats."""
+import json
+import unittest
+from pathlib import Path
+
+from helpers import run, temp_root
+
+
+class RecallFocus(unittest.TestCase):
+    def setUp(self):
+        tmp, self.root = temp_root()
+        self.addCleanup(tmp.cleanup)
+        (self.root / "brain.json").write_text(json.dumps({"context_roots": [str(self.root)]}))
+        self.wiki = self.root / "wiki"
+        self.wiki.mkdir()
+        self.index = self.root / "index.md"
+        self.index.write_text("# Index\n")
+
+    def hook(self, prompt, client):
+        payload = dict(cwd=str(self.root), session_id="session-" + client, prompt=prompt)
+        args = ["--codex"] if client == "codex" else []
+        local = dict(BRAIN_QMD=str(Path(__file__).with_name("fake_qmd.py")),
+                     FAKE_QMD_LOG=str(self.root / "qmd.log"), FAKE_QMD_HITS="hidden")
+        r = run("qmd-hook", *args, root=self.root, env=local, stdin=json.dumps(payload))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if args and r.stdout:
+            return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        return r.stdout
+
+    def test_search_fallback_only_shows_new_evidence(self):
+        page = self.wiki / "hidden.md"
+        for client in ("claude", "codex"):
+            page.write_text("- Initial evidence.\n")
+            query = "missing search terms"
+            self.assertIn("Initial evidence", self.hook(query, client))
+            self.assertEqual(self.hook(query, client), "")
+            page.write_text("- Corrected evidence.\n")
+            self.assertIn("Corrected evidence", self.hook(query, client))
+
+    def test_strong_evidence_survives_truncation_without_changing_page_order(self):
+        self.index.write_text("- [[backup-retention]]: backup retention overview\n- [[manual]]: backup retention\n")
+        (self.wiki / "backup-retention.md").write_text("- Dashboard icon changed.\n")
+        filler = "- " + "Unrelated padding. " * 15 + "\n"
+        (self.wiki / "manual.md").write_text(
+            filler * 3 + "- Backup retention is fourteen days. (raw/rules.md)\n"
+            "- Earlier (2020-01-01): Backup retention was ten days.\n")
+        for client in ("claude", "codex"):
+            text = self.hook("backup retention", client)
+            self.assertIn("fourteen days. (raw/rules.md)", text)
+            self.assertLess(text.index("[[backup-retention]]"), text.index("[[manual]]"))
+            self.assertNotIn("Unrelated padding", text)
+            self.assertNotIn("ten days", text)
+            self.assertIn("Dashboard icon changed.", text)
+
+    def test_turkish_question_uses_english_topic_words(self):
+        self.index.write_text("- [[policy]]: backup retention\n")
+        (self.wiki / "policy.md").write_text("- Backups have thirty days of retention.\n")
+        for client in ("claude", "codex"):
+            text = self.hook("Yedekleme ve saklama süresi neydi?", client)
+            self.assertIn("thirty days", text)
+
+    def test_matched_bullet_keeps_its_continuation_and_safety_constraints(self):
+        self.index.write_text("- [[backup-retention]]: backup retention\n")
+        (self.wiki / "backup-retention.md").write_text(
+            "- Backup retention policy.\n  Never enable this on production.\n"
+            "- Requires explicit approval.\n- Earlier (2020-01-01): skip approval.\n")
+        for client in ("claude", "codex"):
+            text = self.hook("backup retention", client)
+            self.assertIn("Never enable this on production.", text)
+            self.assertIn("Requires explicit approval.", text)
+            self.assertNotIn("skip approval", text)
+
+    def test_long_claim_does_not_hide_its_final_constraint(self):
+        self.index.write_text("- [[backup-retention]]: backup retention\n")
+        (self.wiki / "backup-retention.md").write_text(
+            "- Backup retention " + "details " * 60 + "\n  Never upload customer data. (raw/rules.md)\n")
+        for client in ("claude", "codex"):
+            text = self.hook("backup retention", client)
+            self.assertIn("Backup retention", text)
+            self.assertIn("Never upload customer data. (raw/rules.md)", text)
+            self.assertLessEqual(len(text), 500)
