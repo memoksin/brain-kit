@@ -45,7 +45,7 @@ def run(argv):
     except (OSError, subprocess.CalledProcessError):
         print("qmd hook failed; search with brain find by hand.")
         return 0
-    if project and search_excerpts(base, hits, payload.get("session_id")):
+    if project and search_excerpts(base, hits, payload.get("session_id"), prompt):
         return 0
     if hits:
         print("qmd pages near this prompt (raw prompt, not exhaustive):")

@@ -1,0 +1,86 @@
+"""Only explicit references to delivered pages can affect later ranking."""
+import json
+import unittest
+
+from helpers import run, temp_root
+
+
+class Feedback(unittest.TestCase):
+    def setUp(self):
+        tmp, self.root = temp_root()
+        self.addCleanup(tmp.cleanup)
+        for folder in ("wiki", ".state"):
+            (self.root / folder).mkdir()
+        (self.root / ".state/nightly.lock").touch()
+        (self.root / "index.md").write_text("- [[alpha]]: quota policy\n- [[bravo]]: quota policy\n")
+        for slug in ("alpha", "bravo"):
+            (self.root / f"wiki/{slug}.md").write_text(f"- {slug} policy choice.\n")
+        self.local = dict(HOME=str(self.root), USERPROFILE=str(self.root), BRAIN_QMD="no-such-qmd")
+        self.mode("shadow")
+
+    def mode(self, mode):
+        (self.root / "brain.json").write_text(json.dumps(
+            dict(recall_learning=mode, context_roots=[str(self.root)])))
+
+    def hook(self, sid, *, codex=False, prompt="what is the quota policy for this", reply=None, cwd=None):
+        data = dict(cwd=str(cwd or self.root), session_id=sid)
+        command = ["qmd-hook"] + (["--codex"] if codex else [])
+        if reply is not None:
+            data.update(hook_event_name="Stop", last_assistant_message=reply)
+            command = ["gate"]
+        else:
+            data.update(prompt=prompt)
+        r = run(*command, root=self.root, env=self.local, stdin=json.dumps(data))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        if reply is None:
+            text = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if codex else r.stdout
+            return text.partition("Selected wiki excerpts:")[2]
+
+    def test_shadow_then_learn_from_distinct_sessions_across_clients(self):
+        self.hook("private-session")
+        self.hook("private-session", reply="See [[bravo]].")
+        self.hook("private-session", reply="See [[bravo]].")
+        self.mode("on")
+        self.assertTrue(self.hook("second", codex=True).strip().startswith("> [[alpha]]"))
+        self.hook("second", codex=True, reply="See wiki/bravo.md")
+        self.mode("shadow")
+        self.assertTrue(self.hook("third").strip().startswith("> [[alpha]]"))
+        suite = self.root / ".state/exam.jsonl"
+        suite.write_text(json.dumps(dict(prompt="what is the quota policy for this", page="bravo", contains="choice")))
+        report = json.loads(run("exam", root=self.root, env=self.local).stdout)
+        self.assertEqual((report["top1"], report["learned_top1"]), (0, 1))
+        self.mode("on")
+        learned = self.hook("fourth", codex=True)
+        self.assertLess(learned.index("[[bravo]]"), learned.index("[[alpha]]"))
+        self.assertTrue(self.hook("fifth", prompt="what is the quota policy exception for this").strip().startswith("> [[alpha]]"))
+        for path in (self.root / ".state/recent").glob("*.feedback"):
+            for value in ("private-session", "quota", "bravo"):
+                self.assertNotIn(value, path.read_text())
+
+    def test_unshown_or_uncited_notes_cannot_earn_credit(self):
+        self.mode("on")
+        for i in ("one", "two"):
+            self.hook(i, reply="[[bravo]]")
+            self.hook(i)
+            self.hook(i, reply="bravo is a common word")
+        self.assertTrue(self.hook("third").strip().startswith("> [[alpha]]"))
+
+    def test_opposite_queries_and_expired_votes_keep_the_default(self):
+        self.mode("on")
+        self.local["BRAIN_NOW"] = "2026-10-10T09:00:00"
+        for sid in ("one", "two"):
+            self.hook(sid, prompt="enable quota policy")
+            self.hook(sid, reply="[[bravo]]")
+        first = self.hook("three", prompt="do not enable quota policy")
+        self.assertTrue(first.strip().startswith("> [[alpha]]"))
+        self.local["BRAIN_NOW"] = "2026-11-11T09:00:00"
+        self.assertTrue(self.hook("four", prompt="enable quota policy").strip().startswith("> [[alpha]]"))
+
+    def test_invalid_learning_state_is_not_trusted_or_rewritten(self):
+        self.hook("one")
+        path, = (self.root / ".state/recent").glob("*.feedback")
+        rows = json.loads(path.read_text())
+        rows[0][-1] = "false"
+        path.write_text(json.dumps(rows))
+        self.assertIn("[[alpha]]", self.hook("another"))
+        self.assertEqual(json.loads(path.read_text()), rows)

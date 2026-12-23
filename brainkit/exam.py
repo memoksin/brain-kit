@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from .common import root
+from .feedback import feedback
 from .selection import _LINK, _SLUG_OK, select
 
 
@@ -28,7 +29,7 @@ def evaluate(base, path):
     if not 1 <= len(cases) <= 100:
         raise ValueError("expected 1-100 cases")
     failed, missing_page, missing_answer = [], [], []
-    top1 = positives = 0
+    top1 = positives = learned_top1 = comparable = baseline_top1 = 0
     for n, line in enumerate(cases, 1):
         case = json.loads(line)
         if not isinstance(case, dict) or not {"prompt", "page"} <= case.keys():
@@ -50,18 +51,26 @@ def evaluate(base, path):
             ok = not notes
         else:
             positives += 1
-            hits = [b.partition("]]\n") for b in re.split(r"\n\n(?=\[\[)", notes)]
+            blocks = re.split(r"\n\n(?=\[\[)", notes) if notes else []
+            hits = [b.partition("]]\n") for b in blocks]
             ranks = [i for i, (title, _, text) in enumerate(hits)
                      if title == "[[" + page and answer.casefold() in text.casefold()]
             ok = bool(ranks)
             top1 += 0 in ranks
+            # A project slug alone does not identify a private feedback file.
+            if not project:
+                comparable += 1
+                baseline_top1 += 0 in ranks
+                order = feedback(base, base, None, prompt=prompt, blocks=blocks, preview=True)
+                learned_top1 += bool(ranks and blocks[ranks[0]] == order[0])
             if not ok:
                 found = any(title == "[[" + page for title, _, _ in hits)
                 (missing_answer if found else missing_page).append(n)
         if not ok:
             failed.append(n)
     return dict(total=len(cases), passed=len(cases)-len(failed), failed=failed, top1=top1, positives=positives,
-                missing_page=missing_page, missing_answer=missing_answer)
+                missing_page=missing_page, missing_answer=missing_answer, comparable=comparable,
+                baseline_top1=baseline_top1, learned_top1=learned_top1)
 
 
 def main(argv):
