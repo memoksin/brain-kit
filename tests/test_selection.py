@@ -39,15 +39,22 @@ class Selection(unittest.TestCase):
     def test_symlink_cannot_escape_wiki(self):
         private = self.base / "private"
         private.write_text("hidden text")
-        (self.wiki / "escape.md").symlink_to(private)
+        page = self.wiki / "escape.md"
         (self.base / "index.md").write_text("- [[escape]]: unicornxyz\n")
-        self.assertNotIn("hidden text", select(self.base, "other", "unicornxyz"))
+        page.write_text("hidden text")
+        self.assertIn("hidden text", select(self.base, "other", "escape"))
+        page.unlink()
+        page.symlink_to(private)
+        self.assertNotIn("hidden text", select(self.base, "other", "escape"))
 
     def test_bounded_output(self):
-        (self.wiki / "brain-kit.md").write_text("- Capture " + "abc " * 4000)
-        out = select(self.base, "brain", "brain-kit capture")
-        self.assertIn("Capture", out)
-        self.assertLessEqual(len(out), 2400)
+        names = [f"capture-{'x' * 90}-{i}" for i in range(5)]
+        (self.base / "index.md").write_text("".join(f"- [[{n}]]: capture notes\n" for n in names))
+        for n in names:
+            (self.wiki / f"{n}.md").write_text(("- Capture " + "abc " * 400 + "\n") * 6)
+        out = select(self.base, "brain", "capture notes")
+        self.assertEqual(out.count("[[capture-"), 3)
+        self.assertEqual(len(out), 2400)
 
     def test_large_index_and_latest_claim(self):
         (self.base / "index.md").write_text("padding\n" * 4000 + "- [[atlas]]: measurements\n")

@@ -64,6 +64,7 @@ class MemoryFlow(unittest.TestCase):
     def test_disabled_stops_capture(self):
         (self.root / "brain.json").write_text("{}")
         self.stop()
+        self.assertEqual(list((self.root / ".state").glob("recent/*.json")), [])
         self.assertNotIn("red sample", self.hook("brief", self.repo))
         self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Atlas results please"), "")
 
@@ -126,9 +127,10 @@ class MemoryFlow(unittest.TestCase):
         self.assertNotIn("private", out)
 
     def test_untrusted_root_or_subagent_is_silent(self):
-        (self.root / "brain.json").write_text('{"context_roots":[null,"relative",""]}')
-        self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Atlas"), "")
         self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Atlas", agent_id="sub"), "")
+        self.assertIn("Failed on noisy", self.hook("qmd-hook", self.repo, prompt="Atlas"))
+        (self.root / "brain.json").write_text('{"context_roots":[null,"relative",""]}')
+        self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Atlas", session_id="new"), "")
 
     def test_non_git_folder_is_isolated(self):
         local = self.repo.parent / "notes"

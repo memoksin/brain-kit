@@ -280,7 +280,13 @@ class Nightly(unittest.TestCase):
         self.assertIn("MIDDLE", calls[1])
         with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE status='done'").fetchone()[0], 2)
-            self.assertTrue(db.execute("SELECT sources FROM facts WHERE kind='lesson'").fetchone()[0])
+            sources = json.loads(db.execute("SELECT sources FROM facts WHERE kind='lesson'").fetchone()[0])
+            packets = {}
+            for packet, key in db.execute("SELECT packet,id FROM messages"):
+                packets.setdefault(packet, []).append(key)
+            self.assertTrue(sources)
+            for packet, keys in sources.items():
+                self.assertEqual(sorted(keys), sorted(packets[packet]))
         stages = {json.loads(line)["stage"] for line in (self.root / ".state/spend.jsonl").read_text().splitlines()}
         self.assertTrue({"harvest", "digest", "ingest"} <= stages)
 
@@ -388,7 +394,7 @@ class Nightly(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.state()["merge_failed"], 1)
         self.assertEqual(self.state()["unmerged"], 2)
-        self.assertIn("1 wiki sayfası", self.notes.read_text())
+        self.assertIn("1 wiki sayfası", self.notes.read_text(encoding="utf-8"))
         log = (self.root / ".state/ingest.log").read_text()
         self.assertIn("FAIL broken", log)
         self.assertNotIn("FAIL wait", log)

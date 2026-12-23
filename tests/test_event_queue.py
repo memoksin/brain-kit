@@ -27,13 +27,17 @@ class Queue(unittest.TestCase):
         memory.enqueue(self.db, "demo", sid, self.t, [row], "", "9999", set())
 
     def test_fragment_identity_and_dry_run(self):
-        text = "İş😀" * 14000
+        text = "".join(f"İş😀{i} " for i in range(9000))  # no repeats: a fragment fits one packet only
         self.queue(text)
         self.queue(text)
         self.assertEqual("".join(r[1] for r in self.rows()), "USER: " + text)
         with memory.database(self.base, True) as copy:
             memory.packets(copy, self.out, self.t + 1, 30000)
-        self.assertTrue(all(p.stat().st_size <= 30000 for p in self.out.glob("*.txt")))
+        packets = [p.read_text(encoding="utf-8") for p in self.out.glob("*.txt")]
+        self.assertGreater(len(packets), 1)
+        self.assertTrue(all(len(p.encode()) <= 30000 for p in packets))
+        for _, body, _ in self.rows():
+            self.assertEqual(sum(body in p for p in packets), 1)
         self.assertEqual(self.db.execute("SELECT count(packet) FROM messages").fetchone()[0], 0)
 
     def test_stop_cutoff_and_idempotence(self):
