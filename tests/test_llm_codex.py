@@ -60,6 +60,7 @@ class LlmCodex(unittest.TestCase):
         self.conf(llm=["codex", "claude"])
         r = self.call(env={"FAKE_CODEX_FAIL": "429"})
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "from claude"), r.stderr)
+        self.assertEqual((len(rows(self.codex_log)), len(rows(self.claude_log))), (1, 1))
 
     def test_reply_after_a_reconnect_is_a_success(self):
         # 2026-12-23: a 429 that the CLI recovered from failed the call although the turn completed.

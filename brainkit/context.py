@@ -78,8 +78,9 @@ def evidence(base, project, prompt=None, sid=None, reset=False):
             lines = tasks.read_text(encoding="utf-8").splitlines()
             relevant = [line for line in lines if line.startswith(f"- [{name}] ")]
             hints = mask("\n".join(relevant[-3:]))[:650]
-            if hints and unseen(base, sid, [hints]):
-                parts.append("Possibly stale open work:\n" + quote(hints))
+            fresh = unseen(base, sid, relevant[-3:])
+            if fresh:
+                parts.append("Possibly stale open work:\n" + quote(mask("\n".join(fresh))[:650]))
         anchors = re.findall(r"\b[a-zA-Z]+[-.][\w.-]+\b", history[:600] + " " + hints)
         clues = " ".join(dict.fromkeys(anchors[:5])) if len(prompt.split()) <= 6 else ""
         notes = select(base, name if project != base else "", prompt, scoped=project != base, hints=clues)

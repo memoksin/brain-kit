@@ -259,6 +259,12 @@ class Nightly(unittest.TestCase):
         self.assertEqual(status, "queued")
         self.assertIn("Widget'lar", body)
 
+    def test_lookalike_filename_does_not_acknowledge_the_packet(self):
+        self.session()
+        self.reply({"Harvest the inlined session files": REPORT.replace(TXT, "x-" + TXT)})
+        self.assertNotEqual(self.nightly().returncode, 0)
+        self.assertEqual(self.ledger(), {TXT: "queued"})
+
     def test_batch_with_one_uncited_packet_is_not_acknowledged(self):
         self.session()
         first = next(self.home.rglob("*.jsonl"))
@@ -280,9 +286,10 @@ class Nightly(unittest.TestCase):
                 f.write(json.dumps(row) + "\n")
         os.utime(path, (t.timestamp(), t.timestamp()))
         self.assertEqual(self.nightly().returncode, 0)
-        harvest = next(p for p in self.prompts() if "Harvest the inlined" in p)
-        self.assertIn("OLD ENOUGH", harvest)
-        self.assertNotIn("TOO FRESH", harvest)
+        self.env.update(BRAIN_NOW="2026-11-21T15:00:00", FAKE_EMPTY_PACKETS="1")
+        self.assertEqual(self.nightly().returncode, 0)
+        calls = [p for p in self.prompts() if "Harvest the inlined" in p]
+        self.assertEqual([(c.count("OLD ENOUGH"), c.count("TOO FRESH")) for c in calls], [(1, 0), (0, 1)])
 
     def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)

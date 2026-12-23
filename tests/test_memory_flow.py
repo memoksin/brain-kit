@@ -82,6 +82,13 @@ class MemoryFlow(unittest.TestCase):
         self.assertIn("red sample", self.hook("brief", self.repo, source="compact"))
         self.assertIn("Failed on noisy", self.hook("qmd-hook", self.repo, prompt="Devam"))
 
+    def test_open_tasks_are_shown_once_until_compaction(self):
+        (self.root / "inbox/open.md").write_text("- [atlas] test samples\n")
+        def shown(**start):
+            brief = self.hook("brief", self.repo, **start) if start else ""
+            return (brief + self.hook("qmd-hook", self.repo, prompt="Devam")).count("test samples")
+        self.assertEqual([shown(source="startup"), shown(), shown(source="compact"), shown()], [1, 0, 1, 0])
+
     def test_external_folder_does_not_get_wiki(self):
         outside = self.root.parent / "outside" / "atlas"
         outside.mkdir(parents=True)
@@ -110,7 +117,9 @@ class MemoryFlow(unittest.TestCase):
             (folder / f"rollout-{i}.jsonl").write_text(json.dumps(meta) + "\n" + json.dumps(msg))
         r = run("sessions", "out", "@0", "@2000000000", root=self.root, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        content = "\n".join(p.read_text() for p in (self.root / "out").glob("*.txt"))
+        exports = list((self.root / "out").glob("*.txt"))
+        self.assertEqual(len(exports), 1, "two rollouts of one session make one export")
+        content = exports[0].read_text()
         self.assertIn("first question", content)
         self.assertIn("second question", content)
         self.assertIn("final choice", content)

@@ -148,10 +148,11 @@ def run(argv):
             print("\n".join(items[-5:]))
         if not brain_session:
             repo_notes(base, project, name)
-        from .context import evidence, project_for
+        from .context import evidence, project_for, unseen
         scope = project_for(base, payload)
         if scope:
             evidence(base, scope, sid=payload.get("session_id"), reset=payload.get("source") != "resume")
+            unseen(base, payload.get("session_id"), items[-5:])  # printed above: the prompt hook skips them
         local = common.run_local(base, "brief", raw)
         if local:
             print(local)
