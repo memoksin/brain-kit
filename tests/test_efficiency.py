@@ -1,5 +1,8 @@
 """Offline cost and recall contracts at the public Brain Kit entry points."""
+import io
 import json
+from contextlib import redirect_stdout
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -32,3 +35,10 @@ class Efficiency(unittest.TestCase):
         self.assertEqual(report["observed"]["ingest"]["successful_prompt_bytes"], 120)
         self.assertEqual(report["totals"], dict(calls=2, failures=1, retries=1, input=43, output=5,
                                                 units=0, cache_read=11, successful_prompt_bytes=120))
+
+    def test_observed_only_never_opens_replay_or_journal_readers(self):
+        from brainkit import benchmark
+        with (patch.dict("os.environ", BRAIN_ROOT=str(self.base)), redirect_stdout(io.StringIO()),
+              patch.object(benchmark, "collect", side_effect=AssertionError("session replay")),
+              patch.object(benchmark, "recall", side_effect=AssertionError("journal read"))):
+            self.assertEqual(benchmark.main(["--observed-only"]), 0)

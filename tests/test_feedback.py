@@ -84,3 +84,42 @@ class Feedback(unittest.TestCase):
         path.write_text(json.dumps(rows))
         self.assertIn("[[alpha]]", self.hook("another"))
         self.assertEqual(json.loads(path.read_text()), rows)
+
+    def test_citing_a_page_not_delivered_for_the_pending_prompt_earns_no_vote(self):
+        self.mode("on")
+        index = self.root / "index.md"
+        original = index.read_text()
+        index.write_text("- [[alpha]]: quota policy\n")
+        for sid in ("one", "two"):
+            shown = self.hook(sid)
+            self.assertIn("[[alpha]]", shown)
+            self.assertNotIn("[[bravo]]", shown)
+            self.hook(sid, reply="See [[bravo]].")
+        index.write_text(original)
+        order = self.hook("three")
+        self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))
+
+    def test_late_stop_does_not_vote(self):
+        self.mode("on")
+        self.local["BRAIN_NOW"] = "2026-10-10T09:00:00"
+        for sid in ("one", "two"):
+            self.assertIn("[[bravo]]", self.hook(sid))
+        self.local["BRAIN_NOW"] = "2026-10-10T10:00:01"
+        for sid in ("one", "two"):
+            self.hook(sid, reply="[[bravo]]")
+        order = self.hook("new")
+        self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))
+
+    def test_votes_do_not_cross_resolved_projects_with_the_same_name(self):
+        a, b = [self.root / folder / "atlas" for folder in ("first", "second")]
+        for project in (a, b):
+            (project / ".git").mkdir(parents=True)
+        (self.root / "wiki/atlas.md").write_text("- [[alpha]] and [[bravo]]")
+        self.mode("on")
+        for sid in ("one", "two"):
+            self.assertIn("[[bravo]]", self.hook(sid, cwd=a))
+            self.hook(sid, cwd=a, reply="[[bravo]]")
+        trained = self.hook("three", cwd=a)
+        other = self.hook("four", cwd=b)
+        self.assertLess(trained.index("[[bravo]]"), trained.index("[[alpha]]"))
+        self.assertLess(other.index("[[alpha]]"), other.index("[[bravo]]"))

@@ -32,7 +32,11 @@ class Conflicts(unittest.TestCase):
         self.page.write_text("# Atlas\n- Earlier (2025-01-01): Do not enable sync.\n- Enable sync.\n"
                              "```\n- Disable sync.\n```\n- Ran 10 tests.\n- Ran 15 tests.\n"
                              "- Default model: basic.\n- Default model: basic.\n")
-        self.assertNotIn("conflicting", run("doctor", root=self.base).stdout)
+        with self.page.open("a", encoding="utf-8") as page:
+            page.write("- Quota: 5 calls.\n- Quota: 50 calls.\n")
+        result = run("doctor", "--conflicts", root=self.base)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["atlas:11/12"])
 
     def test_conflicting_switch_cannot_be_merged_away_before_doctor(self):
         from brainkit.consolidate import assemble

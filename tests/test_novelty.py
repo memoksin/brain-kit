@@ -77,9 +77,15 @@ class Novelty(unittest.TestCase):
 
     def test_historical_and_medium_confidence_claims_stay_in_the_prompt(self):
         self.note(OLD, NEW)
+        heading = "Earlier (2025-01-01): Choice 0"
         (self.root / "wiki/atlas.md").write_text(
-            "# Atlas\n- Earlier (2025-01-01): "+OLD+" (raw/notes/first.md)\n- "+NEW+" (raw/notes/first.md)\n")
-        self.file.write_text(self.file.read_text().replace("confidence high", "confidence medium"))
+            f"# Atlas\n## {heading}\n- {OLD} (raw/notes/first.md)\n"
+            f"## Choice 1\n- {NEW} (raw/notes/first.md)\n", encoding="utf-8")
+        text = self.file.read_text(encoding="utf-8").replace("## Choice 0", "## "+heading)
+        text = text.replace("## Choice 1\n- decision · confidence high", "## Choice 1\n- decision · confidence medium")
+        self.assertEqual(text.count("confidence medium"), 1)
+        self.assertEqual(text.count("confidence high"), 1)
+        self.file.write_text(text, encoding="utf-8")
         self.ingest()
         prompt = json.loads(self.calls.read_text())["stdin"]
         self.assertIn(NEW, prompt)
@@ -87,7 +93,7 @@ class Novelty(unittest.TestCase):
 
     def test_equal_bullets_with_different_titles_are_not_the_same_decision(self):
         self.note(OLD)
-        self.file.write_text(self.file.read_text().replace("Choice 0", "Another deployment"))
+        self.file.write_text(self.file.read_text(encoding="utf-8").replace("Choice 0", "Another deployment"), encoding="utf-8")
         self.ingest()
         self.assertIn(OLD, json.loads(self.calls.read_text())["stdin"])
 
@@ -108,7 +114,7 @@ class Novelty(unittest.TestCase):
         page.write_text(page.read_text().split("<!-- box:")[0])
         self.ingest()
         self.assertIn(NEW, page.read_text())
-        self.file.write_text(self.file.read_text().replace(NEW, "A new condition."))
+        self.file.write_text(self.file.read_text(encoding="utf-8").replace(NEW, "A new condition."), encoding="utf-8")
         r = run("ingest", self.file.relative_to(self.root).as_posix(), root=self.root, env=self.local)
         self.assertEqual(r.returncode, 1)
         self.assertIn("new source", r.stderr)

@@ -26,6 +26,8 @@ class HarvestText(unittest.TestCase):
             self.assertIn("AI: Decision: keep A.\nAI: Discussion", text)
             self.assertIn(footer+"\nDo not drop B.", text)
             self.assertIn("Keep C.", text)
+            old_id = memory.digest("s1", "1", 0, "AI: Decision: keep A.\n" + footer)
+            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE id=?", (old_id,)).fetchone()[0], 1)
             memory.mark(db, [path], "done")
             memory.enqueue(db, "demo", "s1", 1, rows, "", "9999", set())
             self.assertEqual(memory.packets(db, out, 2, 30000), 0)
