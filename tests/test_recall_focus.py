@@ -92,13 +92,14 @@ class RecallFocus(unittest.TestCase):
 
     def test_long_claim_does_not_hide_its_final_constraint(self):
         self.index.write_text("- [[backup-retention]]: backup retention\n")
-        (self.wiki / "backup-retention.md").write_text(
-            "- Backup retention " + "details " * 60 + "\n  Never upload customer data. (raw/rules.md)\n")
-        for client in ("claude", "codex"):
-            text = self.hook("backup retention", client)
-            self.assertIn("Backup retention", text)
-            self.assertIn("Never upload customer data. (raw/rules.md)", text)
-            self.assertLessEqual(len(text), 500)
+        for i, separator in enumerate((" ", "\n  ")):
+            (self.wiki / "backup-retention.md").write_text(
+                "- Backup retention " + "details " * 60 + separator + "Never upload customer data. (raw/rules.md)\n")
+            for client in ("claude", "codex"):
+                text = self.hook("backup retention", client, sid=f"long-{i}-{client}")
+                self.assertIn("Backup retention", text)
+                self.assertIn("Never upload customer data. (raw/rules.md)", text)
+                self.assertLessEqual(len(text), 500)
 
     def test_fallback_feedback_can_promote_a_cited_hit_for_the_same_prompt(self):
         (self.root / "brain.json").write_text(json.dumps(dict(context_roots=[str(self.root)], recall_learning="on")))

@@ -46,7 +46,7 @@ class Exam(unittest.TestCase):
     def test_nightly_checks_private_suite_once_a_week_without_blocking_ingest(self):
         from pathlib import Path
         from helpers import run
-        self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="missing")))
+        self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="private absent answer sentinel")))
         local = dict(HOME=str(self.base), USERPROFILE=str(self.base), BRAIN_QMD="no-such-qmd",
                      BRAIN_NOTIFY_LOG=str(self.base / "alerts"),
                      BRAIN_CLAUDE=str(Path(__file__).with_name("fake_claude.py")),
@@ -70,7 +70,10 @@ class Exam(unittest.TestCase):
         digest = (self.base / "inbox/digest/2026-12-10.md").read_text(encoding="utf-8")
         self.assertIn("Memory exam: 0/1", digest)
         self.assertNotIn("quota policy", digest)
-        self.assertNotIn("missing", digest)
+        self.assertNotIn("private absent answer sentinel", digest)
+        saved = state.read_text(encoding="utf-8")
+        self.assertNotIn("quota policy", saved)
+        self.assertNotIn("private absent answer sentinel", saved)
         self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="approval")))
         self.assertEqual(check(11), [1])
         self.assertEqual(check(16), [1])

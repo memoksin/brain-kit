@@ -237,7 +237,12 @@ class Novelty(unittest.TestCase):
         self.note(OLD, NEW)
         self.ingest()
         (self.root / "wiki/atlas.md").write_text(f"# Atlas\n## Choice 1\n- {NEW} (raw/notes/first.md)\n")
+        restored = dict(slug="atlas", type="project", title="Atlas", index_line="Archive settings", claims=[OLD])
+        self.local["FAKE_CLAUDE_REPLY"] = json.dumps(dict(pages=[*self.patch["pages"], restored]))
         self.ingest()
+        page = (self.root / "wiki/atlas.md").read_text(encoding="utf-8")
+        self.assertIn(f"{OLD} (raw/notes/2026-12-20-nightly-atlas.md)", page)
+        self.assertIn(NEW, page)
         first, second = [json.loads(row)["stdin"] for row in self.calls.read_text(encoding="utf-8").splitlines()]
         self.assertIn(NEW, first)
         self.assertNotIn(OLD, first)
