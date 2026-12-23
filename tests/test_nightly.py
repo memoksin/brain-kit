@@ -244,9 +244,9 @@ class Nightly(unittest.TestCase):
         calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         harvest = next(c for c in calls if "Harvest the inlined" in c["stdin"])
         self.assertIn("kind by kind", harvest["stdin"])
-        self.assertIn("gpt-9-sol", harvest["argv"])
+        ingest = next(c for c in calls if "Make the wiki patch" in c["stdin"])
+        self.assertEqual([c["argv"][c["argv"].index("-m") + 1] for c in (harvest, ingest)], ["gpt-9-sol", "gpt-9-astra"])
         self.assertIn("medium", " ".join(harvest["argv"]))
-        self.assertTrue(any("gpt-9-astra" in c["argv"] for c in calls), "ingest_model picks the ingest tier")
         self.assertFalse(self.calls.exists(), "Claude is not called")
 
     def test_unaccounted_session_is_not_marked_done(self):
@@ -268,6 +268,21 @@ class Nightly(unittest.TestCase):
         os.utime(second, (t, t))
         self.assertNotEqual(self.nightly().returncode, 0)  # REPORT cites the first packet only
         self.assertEqual(self.ledger(), {TXT: "queued", TXT.replace("abcd1234", "ffff5678"): "queued"})
+
+    def test_last_thirty_minutes_wait_for_the_next_run(self):
+        self.session()
+        path = next(self.home.rglob("*.jsonl"))
+        row = json.loads(path.read_text(encoding="utf-8"))
+        with path.open("a", encoding="utf-8") as f:
+            for minutes, text in ((31, "OLD ENOUGH"), (29, "TOO FRESH")):
+                t = datetime.fromisoformat(NOW) - timedelta(minutes=minutes)
+                row.update(uuid=text, timestamp=t.astimezone(timezone.utc).isoformat(), message={"role": "user", "content": text})
+                f.write(json.dumps(row) + "\n")
+        os.utime(path, (t.timestamp(), t.timestamp()))
+        self.assertEqual(self.nightly().returncode, 0)
+        harvest = next(p for p in self.prompts() if "Harvest the inlined" in p)
+        self.assertIn("OLD ENOUGH", harvest)
+        self.assertNotIn("TOO FRESH", harvest)
 
     def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)

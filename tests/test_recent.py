@@ -83,6 +83,13 @@ class Recent(unittest.TestCase):
             if file.is_file():
                 self.assertNotIn(b"answer-1", file.read_bytes())
 
+    def test_only_the_newest_five_replies_are_kept(self):
+        for i in range(6):
+            capture(self.base, self.project, dict(self.data, last_assistant_message=f"reply-{i}"))
+        stored = "".join(p.read_text(encoding="utf-8") for p in self.base.rglob("*.json"))
+        for text in (stored, recent(self.base, self.project)):
+            self.assertEqual([i for i in range(6) if f"reply-{i}" in text], [1, 2, 3, 4, 5])
+
     def test_latest_decision_survives_multiple_large_answers(self):
         capture(self.base, self.project, dict(self.data, last_assistant_message="x" * 2500 + " superseded"))
         capture(self.base, self.project, dict(self.data, last_assistant_message="y" * 2500 + " new decision"))

@@ -130,9 +130,12 @@ class GateCodex(unittest.TestCase):
         out = self.decide(llm=["codex", "claude"], codex=full, claude=(100, "2026-11-04T12:00"), minutes=10080, conf=off)
         self.assertEqual(out, "skip waiting for quota")
 
-    def test_limits_off_still_waits_for_an_exhausted_plan(self):
-        out = self.decide(llm=["codex"], codex=(100, "2026-11-08T01:00"), minutes=10080, conf={"nightly_limits": False})
-        self.assertEqual(out, "skip waiting for quota")
+    def test_limits_switch_early_in_a_five_hour_window(self):
+        def out(used, on):
+            return self.decide(llm=["codex"], codex=(used, "2026-11-04T07:50", "2026-11-04T03:00"),
+                               now="2026-11-04T03:00", conf={"nightly_limits": on})
+        self.assertEqual([out(40, True), out(40, False)], ["skip window just started", "start full codex"])
+        self.assertEqual([out(100, True), out(100, False)], ["skip window just started", "skip waiting for quota"])
 
 
 class LaunchProvider(unittest.TestCase):

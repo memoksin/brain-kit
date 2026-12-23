@@ -88,7 +88,8 @@ class Queue(unittest.TestCase):
             self.assertEqual(ask.call_count, 1)
         self.assertEqual(len(list((self.base / "raw/notes").glob("*.md"))), 1)
         self.assertEqual((self.base / "inbox/journal/2026-11-20.md").read_text().count("### Choice"), 1)
-        self.assertEqual([r[2] for r in self.rows()], ["done", "queued"])
+        self.assertEqual([r[1:] for r in self.rows()], [(None, "done"), ("USER: two", "queued")])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM reports").fetchone()[0], 0)
 
     def test_distinct_messages_and_replay(self):
         self.queue("confirmed", stamp=self.t)
