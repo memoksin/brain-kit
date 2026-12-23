@@ -41,6 +41,30 @@ class Metrics(unittest.TestCase):
         self.assertNotIn("private content", str(row))
         self.assertFalse((base / ".state/usage.jsonl").exists())
 
+    def test_replay_scans_twice_and_queues_nothing_new(self):
+        from brainkit import benchmark
+        tmp, base = temp_root()
+        self.addCleanup(tmp.cleanup)
+        self.chat(base)
+        found, scan = [], benchmark.memory.scan
+
+        def spy(db, *args):
+            scan(db, *args)
+            found.append(db.execute("SELECT count(*) FROM messages WHERE status='queued'").fetchone()[0])
+
+        with patch.object(benchmark.memory, "scan", spy), patch.object(benchmark.memory, "home", return_value=base):
+            _, replay = benchmark.collect(7, datetime(2026, 12, 16))
+        self.assertEqual(found, [1, 0])
+        self.assertEqual(replay["repeat"], 0)
+
+    def chat(self, base):
+        path = base / ".claude/projects/-work-demo/abcd1234.jsonl"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"type": "user", "uuid": "u1", "timestamp": "2026-12-15T10:00:00.000Z", "entrypoint": "cli",
+                                    "cwd": "/work/demo", "message": {"role": "user", "content": "Keep the widget"}}) + "\n")
+        t = datetime(2026, 12, 15, 12).timestamp()
+        os.utime(path, (t, t))
+
     def test_cli_separates_measured_calls_from_estimates(self):
         from helpers import run
         tmp, base = temp_root()
@@ -52,15 +76,15 @@ class Metrics(unittest.TestCase):
         journal.mkdir(parents=True)
         (journal / "2026-12-15.md").write_text("Private finding")
         env = dict(HOME=str(base), USERPROFILE=str(base), BRAIN_NOW="2026-12-16T00:00:00")
-        chat = base / ".claude/projects/-work-demo/abcd1234.jsonl"
-        chat.parent.mkdir(parents=True)
-        chat.write_text(json.dumps({"type": "user", "uuid": "u1", "timestamp": "2026-12-15T10:00:00.000Z", "entrypoint": "cli",
-                                    "cwd": "/work/demo", "message": {"role": "user", "content": "Keep the widget"}}) + "\n")
-        t = datetime(2026, 12, 15, 12).timestamp()
-        os.utime(chat, (t, t))
+        self.chat(base)
+        fake = Path(__file__).parent
+        env.update(BRAIN_CLAUDE=str(fake / "fake_claude.py"), BRAIN_CODEX=str(fake / "fake_codex.py"),
+                   FAKE_CLAUDE_LOG=str(base / "calls"), FAKE_CODEX_LOG=str(base / "calls"))
         result = run("benchmark", "--decision", "found=private finding", root=base, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("private finding", result.stdout.lower())
+        self.assertNotIn("keep the widget", result.stdout.lower())
+        self.assertFalse((base / "calls").exists(), "no model runs")
         report = json.loads(result.stdout)
         self.assertTrue(report["recall"]["found"])
         self.assertEqual(report["observed"]["repair"]["retries"], 1)

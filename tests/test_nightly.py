@@ -63,6 +63,10 @@ class Nightly(unittest.TestCase):
     def state(self):
         return json.loads((self.root / ".state/nightly.json").read_text(encoding="utf-8"))
 
+    def ledger(self):
+        with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
+            return dict(db.execute("SELECT packet,status FROM messages"))
+
     def nightly(self, *args):
         return run("nightly", *args, root=self.root, env=self.env)
 
@@ -159,6 +163,10 @@ class Nightly(unittest.TestCase):
         self.assertEqual(len(self.prompts()), before)
         self.reply({"Harvest the inlined session files": REPORT, "Write the summary": DIGEST,
                     "Make the wiki patch": json.dumps(PATCH)})
+        self.assertIn("batches: 1", self.nightly("--retry-errors", "--dry-run").stdout)
+        self.assertEqual(len(self.prompts()), before)
+        self.assertTrue((self.root / ".patches/nightly/errors" / TXT).exists())
+        self.assertEqual(self.ledger(), {TXT: "error"})
         self.assertEqual(self.nightly("--retry-errors").returncode, 0)
         self.assertFalse((self.root / ".patches/nightly/errors" / TXT).exists())
         self.assertTrue(any("Widget'lar" in p for p in self.prompts()[before:]))
@@ -251,6 +259,16 @@ class Nightly(unittest.TestCase):
         self.assertEqual(status, "queued")
         self.assertIn("Widget'lar", body)
 
+    def test_batch_with_one_uncited_packet_is_not_acknowledged(self):
+        self.session()
+        first = next(self.home.rglob("*.jsonl"))
+        second = first.with_name("ffff5678-0000-0000-0000-000000000002.jsonl")
+        second.write_text(first.read_text(encoding="utf-8").replace('"u1"', '"u2"'), encoding="utf-8")
+        t = datetime.fromisoformat(NOW).timestamp() - 7200
+        os.utime(second, (t, t))
+        self.assertNotEqual(self.nightly().returncode, 0)  # REPORT cites the first packet only
+        self.assertEqual(self.ledger(), {TXT: "queued", TXT.replace("abcd1234", "ffff5678"): "queued"})
+
     def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)
         ts = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
@@ -293,14 +311,19 @@ class Nightly(unittest.TestCase):
                    message={"role": "assistant", "content": "ü" * 2000 + "MIDDLE" + "ş" * 2000})
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
+            # Written late: its own time is well before the first run's scan.
+            late = datetime.fromisoformat(NOW) - timedelta(hours=30)
+            row.update(uuid="a0", timestamp=late.astimezone(timezone.utc).isoformat(), message={"role": "assistant", "content": "LATE ARRIVAL"})
+            f.write(json.dumps(row) + "\n")
         os.utime(path, (t.timestamp(), t.timestamp()))
         self.assertEqual(self.nightly().returncode, 0)
         calls = [p for p in self.prompts() if "Harvest the inlined" in p]
         self.assertEqual(len(calls), 2)
         self.assertNotIn("Widget'lar", calls[1])
         self.assertIn("MIDDLE", calls[1])
+        self.assertEqual([c.count("LATE ARRIVAL") for c in calls], [0, 1])
         with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE status='done'").fetchone()[0], 2)
+            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE status='done'").fetchone()[0], 3)
             sources = json.loads(db.execute("SELECT sources FROM facts WHERE kind='lesson'").fetchone()[0])
             packets = {}
             for packet, key in db.execute("SELECT packet,id FROM messages"):

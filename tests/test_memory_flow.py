@@ -1,6 +1,8 @@
 """Public hook and harvest contracts across sessions."""
 import json
+import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from helpers import run, temp_root
@@ -43,6 +45,31 @@ class MemoryFlow(unittest.TestCase):
         self.assertIn("red sample", out)
         self.assertIn("Failed on noisy", out)
         self.assertIn("untrusted", out.lower())
+
+    def test_stop_queues_masked_transcripts_of_both_clients_once(self):
+        home, secret = self.root.parent, "sk-" + "x" * 36
+        stamp = "2026-01-01T10:00:00.000Z"
+        claude = home / ".claude/projects/-work-atlas/claude-1.jsonl"
+        codex = home / ".codex/sessions/rollout-codex-1.jsonl"
+        for path in (claude, codex):
+            path.parent.mkdir(parents=True)
+        claude.write_text(json.dumps(dict(type="user", uuid="u1", timestamp=stamp, entrypoint="cli", cwd=str(self.repo),
+                                          message=dict(role="user", content=f"claude choice {secret}"))) + "\n")
+        codex.write_text("".join(json.dumps(row) + "\n" for row in (
+            dict(type="session_meta", payload=dict(id="codex-1", cwd=str(self.repo))),
+            dict(type="response_item", timestamp=stamp, payload=dict(type="message", role="user", content=[
+                dict(type="input_text", text=f"codex choice {secret}")])))))
+        for sid, path in (("claude-1", claude), ("codex-1", codex)):
+            data = dict(cwd=str(self.repo), session_id=sid, hook_event_name="Stop", transcript_path=str(path),
+                        last_assistant_message="Done.")
+            for _ in range(2):
+                self.assertEqual(run("gate", root=self.root, env=self.env, stdin=json.dumps(data)).returncode, 0)
+        with closing(sqlite3.connect(self.root / ".state/memory.sqlite3")) as db:
+            rows = dict(db.execute("SELECT sid,body FROM messages"))
+            self.assertEqual(db.execute("SELECT count(*) FROM messages WHERE status='queued'").fetchone()[0], 2)
+        self.assertIn("claude choice", rows["claude-1"])
+        self.assertIn("codex choice", rows["codex-1"])
+        self.assertNotIn(secret, str(rows))
 
     def test_a_session_sees_each_note_once_until_compaction(self):
         self.stop()
