@@ -32,10 +32,12 @@ class IngestContext(unittest.TestCase):
         prompt = json.loads(calls.read_text())["stdin"]
         for slug in hits:
             self.assertIn(f"[[{slug}]]", prompt)
-        self.assertIn("archive description 0.", prompt)
+        for i in range(5):
+            self.assertIn(f"archive description {i}.", prompt)
         self.assertIn("archive description 10.", prompt)
         self.assertIn("Decision: keep version 42.", prompt)
-        self.assertNotIn("archive description 9.", prompt)
+        for i in range(5, 10):
+            self.assertNotIn(f"archive description {i}.", prompt)
         self.assertIn("Keep version 42. (raw/new.md)", (base / "wiki/src-new.md").read_text())
 
     def test_consolidation_preserves_decisions_and_distinct_numbers(self):

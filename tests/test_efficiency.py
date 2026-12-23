@@ -24,6 +24,8 @@ class Efficiency(unittest.TestCase):
         rows = [dict(t=1797292800, stage="ingest", input=40, output=5, cache_read=11, attempt=2,
                      prompt_bytes=120, ok=True, text="private"),
                 dict(t=1797292800, stage="ingest", input=3, prompt_bytes=120, ok=False),
+                dict(t=1797292800, stage="harvest", input=0, output=0, ok=False),
+                dict(t=1797292800, stage="harvest", input=70, output=9, units=115, prompt_bytes=211, ok=True),
                 dict(t=1, input=900), dict(t="invalid", input=42)]
         log = self.base / ".state/spend.jsonl"
         log.write_text("\n".join(map(json.dumps, rows)) + "\n{")
@@ -33,8 +35,9 @@ class Efficiency(unittest.TestCase):
         self.assertNotIn("replay", report)
         self.assertNotIn("private", result.stdout)
         self.assertEqual(report["observed"]["ingest"]["successful_prompt_bytes"], 120)
-        self.assertEqual(report["totals"], dict(calls=2, failures=1, retries=1, input=43, output=5,
-                                                units=0, cache_read=11, successful_prompt_bytes=120))
+        self.assertEqual(report["observed"]["harvest"]["failures"], 1)
+        self.assertEqual(report["totals"], dict(calls=4, failures=2, retries=1, input=113, output=14,
+                                                units=115, cache_read=11, successful_prompt_bytes=331))
 
     def test_observed_only_never_opens_replay_or_journal_readers(self):
         from brainkit import benchmark

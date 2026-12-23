@@ -1,6 +1,8 @@
 """Only explicit references to delivered pages can affect later ranking."""
 import json
+import os
 import unittest
+from datetime import datetime
 
 from helpers import run, temp_root
 
@@ -26,13 +28,18 @@ class Feedback(unittest.TestCase):
         data = dict(cwd=str(cwd or self.root), session_id=sid)
         command = ["qmd-hook"] + (["--codex"] if codex else [])
         if reply is not None:
+            if "BRAIN_NOW" in self.local:
+                stamp = datetime.fromisoformat(self.local["BRAIN_NOW"]).timestamp()
+                os.utime(self.root / ".state/nightly.lock", (stamp, stamp))
             data.update(hook_event_name="Stop", last_assistant_message=reply)
             command = ["gate"]
         else:
             data.update(prompt=prompt)
         r = run(*command, root=self.root, env=self.local, stdin=json.dumps(data))
         self.assertEqual(r.returncode, 0, r.stderr)
-        if reply is None:
+        if reply is not None:
+            self.assertEqual(r.stdout.strip(), "skip running")
+        else:
             text = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if codex else r.stdout
             return text.partition("Selected wiki excerpts:")[2]
 
@@ -74,14 +81,18 @@ class Feedback(unittest.TestCase):
         self.mode("on")
         self.local["BRAIN_NOW"] = "2026-10-10T09:00:00"
         for sid in ("one", "two"):
-            self.hook(sid, prompt="enable quota policy")
+            self.hook(sid, prompt="do enable quota policy")
             self.hook(sid, reply="[[bravo]]")
-        trained = self.hook("trained", prompt="enable quota policy")
+        trained = self.hook("trained", prompt="do enable quota policy")
         self.assertLess(trained.index("[[bravo]]"), trained.index("[[alpha]]"))
+        variant = self.hook("variant", prompt="  DO   enable  QUOTA policy  ")
+        self.assertLess(variant.index("[[bravo]]"), variant.index("[[alpha]]"))
+        reordered = self.hook("reordered", prompt="do enable policy quota")
+        self.assertLess(reordered.index("[[alpha]]"), reordered.index("[[bravo]]"))
         first = self.hook("three", prompt="do not enable quota policy")
         self.assertTrue(first.strip().startswith("> [[alpha]]"))
         self.local["BRAIN_NOW"] = "2026-11-11T09:00:00"
-        self.assertTrue(self.hook("four", prompt="enable quota policy").strip().startswith("> [[alpha]]"))
+        self.assertTrue(self.hook("four", prompt="do enable quota policy").strip().startswith("> [[alpha]]"))
 
     def test_invalid_learning_state_is_not_trusted_or_rewritten(self):
         self.hook("one")
