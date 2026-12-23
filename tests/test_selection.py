@@ -81,6 +81,12 @@ class Selection(unittest.TestCase):
         (self.wiki / "atlas.md").write_text("- Session collection is automatic.")
         self.assertIn("automatic", select(self.base, "", "Bağlam toplama nasıl çalışıyor?"))
 
+    def test_windows_line_ends_keep_the_project_source(self):
+        (self.base / "index.md").write_text("- [[gaze]]: model comparison\n")
+        (self.wiki / "gaze.md").write_bytes(
+            b"---\r\ntype: concept\r\nsources: [raw/notes/2026-12-01-nightly-atlas.md]\r\n---\r\n- Compared two models.\r\n")
+        self.assertIn("Compared two models", select(self.base, "atlas", "model comparison", scoped=True))
+
     def test_project_matching_nightly_source_includes_topic_with_different_slug(self):
         (self.wiki / "decode-gaze.md").write_text(
             "---\nsources: [raw/notes/2026-12-14-nightly-atlas-2.md]\n---\n- Compared two models.")
