@@ -37,9 +37,12 @@ class Feedback(unittest.TestCase):
             return text.partition("Selected wiki excerpts:")[2]
 
     def test_shadow_then_learn_from_distinct_sessions_across_clients(self):
-        self.hook("private-session")
+        self.assertIn("[[bravo]]", self.hook("private-session"))
         self.hook("private-session", reply="See [[bravo]].")
         self.hook("private-session", reply="See [[bravo]].")
+        (self.root / "wiki/bravo.md").write_text("- Updated bravo policy choice.\n")
+        self.assertIn("Updated bravo", self.hook("private-session"))
+        self.hook("private-session", reply="Updated [[bravo]].")
         self.mode("on")
         self.assertTrue(self.hook("second", codex=True).strip().startswith("> [[alpha]]"))
         self.hook("second", codex=True, reply="See wiki/bravo.md")
@@ -123,3 +126,12 @@ class Feedback(unittest.TestCase):
         other = self.hook("four", cwd=b)
         self.assertLess(trained.index("[[bravo]]"), trained.index("[[alpha]]"))
         self.assertLess(other.index("[[alpha]]"), other.index("[[bravo]]"))
+
+    def test_empty_new_delivery_cancels_the_previous_pending_vote(self):
+        self.mode("on")
+        for sid in ("one", "two"):
+            self.assertIn("[[bravo]]", self.hook(sid))
+            self.assertEqual(self.hook(sid), "")
+            self.hook(sid, reply="[[bravo]]")
+        shown = self.hook("probe")
+        self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))

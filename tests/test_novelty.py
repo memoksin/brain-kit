@@ -155,3 +155,9 @@ class Novelty(unittest.TestCase):
         result = run("ingest", self.file.relative_to(self.root).as_posix(), root=self.root, env=self.local)
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing", result.stderr)
+
+    def test_partial_match_preserves_the_whole_decision(self):
+        self.note(OLD+"\n- "+NEW)
+        self.ingest()
+        prompt = json.loads(self.calls.read_text(encoding="utf-8"))["stdin"]
+        self.assertIn("- "+OLD+"\n- "+NEW, prompt)

@@ -63,10 +63,11 @@ class RecallFocus(unittest.TestCase):
     def test_matched_bullet_keeps_its_continuation_and_safety_constraints(self):
         self.index.write_text("- [[backup-retention]]: backup retention\n")
         (self.wiki / "backup-retention.md").write_text(
-            "- Backup retention policy.\n  Never enable this on production.\n"
+            "- Backup retention policy.\n  Applies to staging hosts.\n  Never enable this on production.\n"
             "- Requires explicit approval.\n- Earlier (2020-01-01): skip approval.\n")
         for client in ("claude", "codex"):
             text = self.hook("backup retention", client)
+            self.assertIn("Backup retention policy. Applies to staging hosts.", text)
             self.assertIn("Never enable this on production.", text)
             self.assertIn("Requires explicit approval.", text)
             self.assertNotIn("skip approval", text)

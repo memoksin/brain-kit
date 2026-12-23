@@ -69,3 +69,13 @@ class IngestContext(unittest.TestCase):
         text, merged = assemble("Sync", items, plan)
         self.assertEqual(merged, [])
         self.assertTrue(all(item in text for item in items))
+
+    def test_negated_prose_is_preserved_even_outside_known_rule_patterns(self):
+        from brainkit.consolidate import assemble
+        items = ["- Reports are not available to external partners. (raw/a.md)",
+                 "- Reports are available to external partners. (raw/b.md)"]
+        plan = {"sections": [{"items": [
+            {"ids": [1, 2], "text": "Reports are available to external partners. (raw/a.md; raw/b.md)"}]}]}
+        text, merged = assemble("Reports", items, plan)
+        self.assertEqual(merged, [])
+        self.assertTrue(all(item in text for item in items))

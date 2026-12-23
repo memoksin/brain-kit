@@ -52,6 +52,10 @@ class Exam(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             return json.loads(state.read_text())["exam"]["failed"]
         self.assertEqual(check(10), [1])
+        digest = (self.base / "inbox/digest/2026-12-10.md").read_text(encoding="utf-8")
+        self.assertIn("Memory exam: 0/1", digest)
+        self.assertNotIn("quota policy", digest)
+        self.assertNotIn("missing", digest)
         self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="approval")))
         self.assertEqual(check(11), [1])
         self.assertEqual(check(17), [])
