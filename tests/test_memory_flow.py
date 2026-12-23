@@ -24,7 +24,7 @@ class MemoryFlow(unittest.TestCase):
         self.env = dict(HOME=str(base), USERPROFILE=str(base), BRAIN_QMD="no-such-qmd")
 
     def hook(self, command, folder, **kwargs):
-        data = dict(cwd=str(folder), session_id="abcd", **kwargs)
+        data = {"cwd": str(folder), "session_id": "abcd", **kwargs}
         r = run(command, "--codex", root=self.root, env=self.env, stdin=json.dumps(data))
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout else ""
@@ -39,10 +39,21 @@ class MemoryFlow(unittest.TestCase):
     def test_stop_to_new_session_before_nightly(self):
         self.stop()
         self.assertIn("red sample", self.hook("brief", self.repo))
-        out = self.hook("qmd-hook", self.repo, prompt="Devam")
+        out = self.hook("qmd-hook", self.repo, prompt="Devam", session_id="new")
         self.assertIn("red sample", out)
         self.assertIn("Failed on noisy", out)
         self.assertIn("untrusted", out.lower())
+
+    def test_a_session_sees_each_note_once_until_compaction(self):
+        self.stop()
+        self.assertIn("red sample", self.hook("brief", self.repo, source="startup"))
+        out = self.hook("qmd-hook", self.repo, prompt="Devam")
+        self.assertNotIn("red sample", out)
+        self.assertIn("Failed on noisy", out)
+        self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Devam"), "")
+        self.assertNotIn("red sample", self.hook("brief", self.repo, source="resume"))
+        self.assertIn("red sample", self.hook("brief", self.repo, source="compact"))
+        self.assertIn("Failed on noisy", self.hook("qmd-hook", self.repo, prompt="Devam"))
 
     def test_external_folder_does_not_get_wiki(self):
         self.assertEqual(self.hook("qmd-hook", self.root.parent, prompt="Atlas model results please"), "")

@@ -151,7 +151,7 @@ def run(argv):
         from .context import evidence, project_for
         scope = project_for(base, payload)
         if scope:
-            evidence(base, scope)
+            evidence(base, scope, sid=payload.get("session_id"), reset=payload.get("source") != "resume")
         local = common.run_local(base, "brief", raw)
         if local:
             print(local)

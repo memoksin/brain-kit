@@ -111,6 +111,9 @@ def capture(base: Path, project: Path, payload: dict) -> None:
         items.insert(0, {"ts": at.isoformat(timespec="seconds"), "text": text, "sid": payload.get("session_id")})
         _store(path, items[:KEEP])
         os.chmod(path, 0o600)
+        for old in folder.glob("*.seen"):
+            if not old.is_symlink() and at.timestamp() - old.stat().st_mtime > TTL.total_seconds():
+                old.unlink(missing_ok=True)
         for other in folder.glob("*.json"):
             if other == path or other.is_symlink() or not re.fullmatch(r"[a-f0-9]{64}", other.stem):
                 continue
@@ -118,9 +121,28 @@ def capture(base: Path, project: Path, payload: dict) -> None:
                 other.unlink(missing_ok=True)
 
 
-def recent(base: Path, project: Path, skip=None) -> str:
-    """Newest replies in the project; `skip` leaves out the session that already has them in context."""
+def unseen(base, sid, pieces, reset=False):
+    """The pieces this session has not been shown yet, then marked as shown; all of them without a session id."""
+    if not isinstance(sid, str) or not sid:
+        return pieces
+    folder = _dir(base)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (hashlib.sha256(sid.encode("utf-8", "replace")).hexdigest() + ".seen")
+    if path.is_symlink():
+        raise ValueError("unsafe memory file")
+    with _lock(folder):
+        seen = set() if reset or not path.exists() else set(path.read_text(encoding="utf-8").split())
+        keys = [hashlib.sha256(p.encode("utf-8", "replace")).hexdigest()[:16] for p in pieces]
+        if reset or not seen.issuperset(keys):
+            path.write_text("\n".join(sorted(seen.union(keys))) + "\n", encoding="utf-8", newline="\n")
+    return [p for p, key in zip(pieces, keys) if key not in seen]
+
+
+def recent(base: Path, project: Path, skip=None, sid=None, reset=False) -> str:
+    """Newest replies in the project. `skip` leaves out one session's own replies, `sid` what it was shown before."""
     items = [i for i in _load(_file(base, project), now()) if skip is None or i["sid"] != skip]
+    new = set(unseen(base, sid, [i["ts"] + i["text"] for i in items], reset))
+    items = [i for i in items if i["ts"] + i["text"] in new]
     out = ""
     for item in items[:KEEP]:
         remaining = CAP - len(out)

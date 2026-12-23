@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from brainkit.recent import capture, recent
+from brainkit.recent import capture, recent, unseen
 
 
 class Recent(unittest.TestCase):
@@ -29,6 +29,15 @@ class Recent(unittest.TestCase):
         self.assertIn("From another chat.", shown)
         self.assertNotIn("Next use B.", shown)
         self.assertIn("Next use B.", recent(self.base, self.project))
+
+    def test_each_piece_is_shown_once_per_session(self):
+        self.assertEqual(unseen(self.base, "s1", ["a", "b"]), ["a", "b"])
+        self.assertEqual(unseen(self.base, "s1", ["b", "c"]), ["c"])
+        self.assertEqual(unseen(self.base, "s2", ["b"]), ["b"])
+        unseen(self.base, "s1", [], reset=True)
+        self.assertEqual(unseen(self.base, "s1", ["a"]), ["a"])
+        self.assertEqual(unseen(self.base, None, ["a"]), ["a"])
+        self.assertEqual(unseen(self.base, None, ["a"]), ["a"])
 
     def test_same_basename_is_not_same_project(self):
         other = self.base / "two" / "demo"
