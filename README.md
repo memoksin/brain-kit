@@ -44,7 +44,8 @@ paths starting with `~/`. Each entry includes all of its descendants.
   (or current folder outside Git). Short excerpts retain the beginning, decision
   lines and conclusion. This works independently of the nightly quota.
 - SessionStart and UserPromptSubmit can quote up to 1,800 characters of recent
-  replies. Prompts can also receive open work and excerpts from up to three
+  replies. A session sees each reply, open task and wiki excerpt once, and never
+  its own replies. Compaction or a new session resets this. Prompts can also receive open work and excerpts from up to three
   wiki pages. Selection uses the local index, names in the prompt and recent
   messages, and a small Turkish-to-English vocabulary. It runs without a model.
 - The brain folder searches the full wiki and falls back to qmd on longer
@@ -88,6 +89,16 @@ minutes stay out of the harvest until the next eligible run.
   more than a week. Run `brain nightly --retry-errors --dry-run` to preview
   the queue, then `brain nightly --retry-errors` to retry within the budget.
   Failed material stays local until retried or removed.
+
+## Nightly limits and models
+
+- `brain limits off` drops the nightly budget and the waiting rules. Runs then
+  start at any hour, at least five hours apart, on the first provider in `llm`.
+  An exhausted plan still stops them. `brain limits on` restores the rules.
+- With limits on, a plan that reports a weekly window (ChatGPT Pro) starts in
+  quiet hours only.
+- `harvest_model` and `ingest_model` in `brain.json` pick the tier: `haiku`
+  (default), `sonnet` or `opus`. Codex maps them to Luna, Sol and Astra.
 
 ## Offline evaluation
 
