@@ -99,6 +99,10 @@ class Novelty(unittest.TestCase):
 
     def test_bad_mixed_patch_cannot_mark_new_information_as_done(self):
         self.note(OLD, NEW)
+        ledger = self.root / ".patches/merge.jsonl"
+        ledger.parent.mkdir()
+        ledger.write_text('{"source":"raw/notes/first.md"}\n')
+        before = ledger.read_bytes()
         for reply in ("", '{"pages":[null]}', '{"pages":[{"slug":"x","type":[]}]}'):
             with self.subTest(reply=reply):
                 self.local["FAKE_CLAUDE_REPLY"] = reply
@@ -106,6 +110,20 @@ class Novelty(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertNotIn("Traceback", result.stderr)
                 self.assertEqual((self.root / "log.md").read_text(), "# Log\n")
+
+                self.assertEqual(ledger.read_bytes(), before)
+        self.local["FAKE_CLAUDE_REPLY"] = json.dumps(self.patch)
+        self.ingest()
+        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 4)
+        self.assertIn(NEW, (self.root / "wiki/src-second.md").read_text())
+        self.assertEqual(len(ledger.read_text().splitlines()), 2)
+
+    def test_conflicting_project_cannot_suppress_an_exact_claim(self):
+        self.note(OLD)
+        with (self.root / "wiki/atlas.md").open("a", encoding="utf-8") as page:
+            page.write("- Enable sync.\n- Disable sync.\n")
+        self.ingest()
+        self.assertIn(OLD, json.loads(self.calls.read_text(encoding="utf-8"))["stdin"])
 
     def test_frontmatter_is_not_proof_and_immutable_source_changes_are_flagged(self):
         self.note(NEW)

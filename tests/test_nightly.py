@@ -209,6 +209,23 @@ class Nightly(unittest.TestCase):
         self.assertTrue((old.parent.parent / "errors" / old.name).exists())
 
     # Budget: a run stops before it passes its cap and resumes in a later window.
+    def test_partial_run_defers_due_exam(self):
+        self.session()
+        self.conf({"name": "Test", "language": "en", "nightly_units_per_pct": 10})
+        (self.root / "index.md").write_text("- [[atlas]]: quota policy\n", encoding="utf-8")
+        (self.root / "wiki/atlas.md").write_text("- Approved.\n", encoding="utf-8")
+        suite = self.root / ".state/exam.jsonl"
+        suite.parent.mkdir(exist_ok=True)
+        suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="Approved.")))
+        result = self.nightly()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        state = self.state()
+        self.assertTrue(state["partial"])
+        self.assertNotIn("exam_at", state)
+        self.assertNotIn("exam", state)
+        for digest in (self.root / "inbox/digest").glob("*.md"):
+            self.assertNotIn("Memory exam", digest.read_text(encoding="utf-8"))
+
     def test_budget_stops_the_run_and_keeps_the_rest_pending(self):
         self.session()
         self.conf({"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10})

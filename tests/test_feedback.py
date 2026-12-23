@@ -66,6 +66,8 @@ class Feedback(unittest.TestCase):
             self.hook(i, reply="[[bravo]]")
             self.hook(i)
             self.hook(i, reply="bravo is a common word")
+        path, = (self.root / ".state/recent").glob("*.feedback")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), [])
         self.assertTrue(self.hook("third").strip().startswith("> [[alpha]]"))
 
     def test_opposite_queries_and_expired_votes_keep_the_default(self):
@@ -135,3 +137,11 @@ class Feedback(unittest.TestCase):
             self.hook(sid, reply="[[bravo]]")
         shown = self.hook("probe")
         self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))
+
+    def test_learning_is_opt_in(self):
+        (self.root / "brain.json").write_text(json.dumps({"context_roots": [str(self.root)]}))
+        for sid in ("one", "two", "three"):
+            shown = self.hook(sid)
+            self.assertLess(shown.index("[[alpha]]"), shown.index("[[bravo]]"))
+            self.hook(sid, reply="[[bravo]]")
+        self.assertEqual(list((self.root / ".state/recent").glob("*.feedback")), [])
