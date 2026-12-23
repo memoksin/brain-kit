@@ -65,6 +65,73 @@ paths starting with `~/`. Each entry includes all of its descendants.
   stored files remain until pruned or removed. Existing nightly processing,
   normal session briefs and manual search remain independent.
 
+## Citation feedback and recall checks
+
+Learning is off by default. In `brain.json`, set `"recall_learning": "shadow"`
+to measure an alternative order while keeping the default order. Set it to
+`"on"` to apply the order or remove the setting to disable it. Only projects
+already enabled in `context_roots` participate.
+
+- A Stop within one hour can credit an excerpt delivered for the latest
+  prompt if the assistant explicitly cited `[[page]]` or `wiki/page.md`.
+  Showing a page or mentioning its name does not count. A citation is a
+  usage signal, not proof the answer was correct.
+- Two distinct sessions in the same resolved project must cite the same
+  page for the same query before it can move up. Case and whitespace are
+  normalized. Word order and negation are retained. The candidate set and
+  normal access checks are unchanged. A tie keeps the old order.
+- Private `.state/recent/*.feedback` files store up to 1,000 pending or
+  completed records per project. They contain timestamps, flags and hashes.
+  Hashes can be guessed. Keep these files private. Records expire after
+  30 days and are pruned on the next update. Missing or invalid state
+  leaves the default order intact.
+
+Put 1–100 JSON lines like these in the data repo's private `.state/exam.jsonl`.
+Replace the example with questions and expected **current** evidence from
+your own wiki. Use one stable, distinguishing phrase from the answer.
+
+```jsonl
+{"prompt":"Where are archives kept?","page":"archive-policy","contains":"local disk"}
+{"prompt":"retry limit","project":"sensor","page":"sensor","contains":"three retries"}
+{"prompt":"unrelatedexample904","page":null}
+```
+
+Run `brain exam` or `brain exam path/to/cases.jsonl` for one read-only run.
+The local selector is checked before session deduplication and qmd fallback.
+The phrase must occur in the expected page excerpt. A null page expects
+no results. Exit codes are 0 for pass, 1 for missed cases and 2 for invalid
+inputs. Output contains counters and one-based failing line numbers only.
+`top1` counts positive cases with the right evidence first. Compare
+`baseline_top1` and `learned_top1` over `comparable` unscoped cases.
+Project slugs alone cannot identify private feedback paths.
+
+When the default suite exists, a successful non-partial nightly runs it
+at most once a week, writes counts to the digest and saves the result
+under `exam` in `.state/nightly.json`. Questions and answers stay out of
+both. This tests retrieval, not a model's final answer.
+
+## Decision review and exact reuse
+
+`brain doctor --conflicts` lists all possible same-page conflicts as
+`slug:first-line/other-line`. Normal doctor and the digest show a short
+summary. Check the original citations and scope before editing. The checks
+look for a narrow set of opposing rules, switches and settings. They skip
+fenced examples and explicitly historical claims. They cannot resolve
+ambiguous policy changes, recognize every paraphrase or compare pages.
+
+A successful ingest saves a source fingerprint and reused item positions
+in the existing private merge ledger. A repeat can skip search and patch
+generation while the source and page citations still match. Manual ingest
+still retries pending consolidation and reports rewrite failures. Keep
+sources immutable and give revisions a new filename.
+
+For generated nightly notes, a high-confidence decision can be reused
+when its title matches the project page section, every full bullet matches
+a current cited claim and no conflict was detected on that page. Other
+items still go to the model. A wholly known note gets a local source page
+pointing to the project. Original notes stay intact. Similar wording alone
+never qualifies. These checks do not infer semantic equivalence.
+
 ## Session queue and recovery
 
 For trusted projects, Stop also queues masked text when the hook supplies a
