@@ -179,11 +179,16 @@ def mark(db, paths, status):
                           WHERE packet=?""", [(status, status, p.name) for p in paths])
 
 
+def cites(line, file):
+    """The line cites this exact file, not a longer name that contains it."""
+    return re.search(rf"(?<![\w.-]){re.escape(file)}(?![\w-]|\.\w)", line)
+
+
 def store_facts(db, items, files):
     by_file = {p.name: [r[0] for r in db.execute("SELECT id FROM messages WHERE packet=?", (p.name,))]
                for p in files}
     for item in items:
-        sources = {f: ids for f, ids in by_file.items() if f in item["source"]}
+        sources = {f: ids for f, ids in by_file.items() if cites(item["source"], f)}
         if not sources:
             sources = {item["source"]: []}
         db.execute("INSERT OR IGNORE INTO facts VALUES (?,?,?,?,?,?)",

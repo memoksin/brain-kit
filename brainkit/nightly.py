@@ -259,11 +259,6 @@ class Probe:
             budget.learn(state, provider, self.last[1] - self.first[1], self.last[0] - self.first[0])
 
 
-def cites(line, file):
-    """The line cites this exact file, not a longer name that contains it."""
-    return re.search(rf"(?<![\w.-]){re.escape(file)}(?![\w-]|\.\w)", line)
-
-
 def harvest(base, directory, groups, name, probe, db):
     """Return (report text, harvested files, failed files, files not tried because the budget ran out)."""
     prompt = (directory / "harvest-prompt.md").relative_to(base)
@@ -290,7 +285,7 @@ def harvest(base, directory, groups, name, probe, db):
                 report = normalize_report(fixed.rstrip("\n"))
             if report is not None:
                 evidence = [line for line in report.splitlines() if line.startswith(("- source:", "EMPTY "))]
-                if not all(any(cites(line, p.name) for line in evidence) for p in batch):
+                if not all(any(memory.cites(line, p.name) for line in evidence) for p in batch):
                     write_atomic(directory / f"batch-{n}.bad.md", report)
                     report = None
         except llm.BudgetExceeded as exc:

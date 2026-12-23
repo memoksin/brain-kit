@@ -46,3 +46,13 @@ class HarvestText(unittest.TestCase):
             text = next(out.glob("*.txt")).read_text(encoding="utf-8")
             self.assertTrue("AI: user example" + footer in text)
             self.assertIn("Retain this fact", text[-250:])
+
+    def test_fact_points_only_to_the_exact_packet(self):
+        import json
+        tmp, base = temp_root()
+        self.addCleanup(tmp.cleanup)
+        item = dict(kind="decision", project="demo", date="2026-12-20", source="long-sample.txt (2026-12-20)")
+        with memory.database(base) as db:
+            memory.store_facts(db, [item], [base / "sample.txt", base / "long-sample.txt"])
+            sources, = db.execute("SELECT sources FROM facts").fetchone()
+            self.assertEqual(list(json.loads(sources)), ["long-sample.txt"])
