@@ -40,14 +40,16 @@ class HarvestText(unittest.TestCase):
         user = "x" * (24000 - len("USER: ")) + "AI: user example" + footer
         bad = "End" + footer.replace("MEMORY.md:1-2|note=[fixture]", "Retain this fact")
         rows = [dict(type=role, timestamp=memory.utc(1), message=dict(content=body))
-                for role, body in [("user", user), ("assistant", bad)]]
+                for role, body in [("user", user), ("assistant", bad), ("assistant", "Real answer" + footer)]]
         with memory.database(base) as db:
             memory.enqueue(db, "demo", "s1", 1, rows, "", "9999", set())
             out = base / "out"
             memory.packets(db, out, 2, 30000)
             text = next(out.glob("*.txt")).read_text(encoding="utf-8")
             self.assertTrue("AI: user example" + footer in text)
-            self.assertIn("Retain this fact", text[-250:])
+            self.assertIn(bad, text)
+            self.assertEqual(text.count(footer), 1)
+            self.assertTrue(text.endswith("AI: Real answer\n"))
 
     def test_fact_points_only_to_the_exact_packet(self):
         import json

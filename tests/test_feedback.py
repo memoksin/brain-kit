@@ -181,3 +181,14 @@ class Feedback(unittest.TestCase):
         new = self.hook("new", prompt=latest)
         self.assertLess(old.index("[[alpha]]"), old.index("[[bravo]]"))
         self.assertLess(new.index("[[bravo]]"), new.index("[[alpha]]"))
+
+    def test_equal_qualifying_vote_counts_preserve_default_order(self):
+        self.mode("on")
+        for i, slug in enumerate(("bravo", "bravo", "alpha", "alpha")):
+            order = self.hook(str(i))
+            self.assertIn("[["+slug+"]]", order)
+            if i == 2:
+                self.assertLess(order.index("[[bravo]]"), order.index("[[alpha]]"))
+            self.hook(str(i), reply="[["+slug+"]]")
+        order = self.hook("probe")
+        self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))

@@ -1,6 +1,7 @@
 """Private, read-only memory checks through the CLI."""
 import json
 import unittest
+from datetime import datetime
 
 from helpers import run, temp_root
 
@@ -70,6 +71,12 @@ class Exam(unittest.TestCase):
         self.suite.write_text(json.dumps(dict(prompt="quota policy", page="atlas", contains="approval")))
         self.assertEqual(check(11), [1])
         self.assertEqual(check(16), [1])
+        for day in (11, 16):
+            path = self.base / f"inbox/digest/2026-12-{day}.md"
+            if path.exists():
+                self.assertNotIn("Memory exam", path.read_text(encoding="utf-8"))
+        self.assertEqual(json.loads(state.read_text())["exam_at"], int(
+            datetime.fromisoformat("2026-12-10T08:00:00").timestamp()))
         self.assertEqual(check(17), [])
 
     def test_multiword_name_recovers_hyphenated_page_despite_generic_matches(self):

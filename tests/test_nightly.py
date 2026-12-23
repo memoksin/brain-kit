@@ -226,6 +226,15 @@ class Nightly(unittest.TestCase):
         for digest in (self.root / "inbox/digest").glob("*.md"):
             self.assertNotIn("Memory exam", digest.read_text(encoding="utf-8"))
 
+        self.conf({"name": "Test", "language": "en"})
+        self.env["BRAIN_NOW"] = "2026-11-21T16:00:00"
+        resumed = self.nightly()
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        state = self.state()
+        self.assertFalse(state["partial"])
+        self.assertEqual(state["exam"]["passed"], 1)
+        self.assertEqual(state["exam_at"], int(datetime.fromisoformat(self.env["BRAIN_NOW"]).timestamp()))
+
     def test_budget_stops_the_run_and_keeps_the_rest_pending(self):
         self.session()
         self.conf({"name": "Ayşe", "language": "en", "nightly_units_per_pct": 10})

@@ -65,6 +65,8 @@ class Novelty(unittest.TestCase):
         self.assertIn("ingest | raw/notes/2026-12-20-nightly-atlas.md", (self.root / "log.md").read_text())
 
     def test_only_exact_known_claims_are_removed_from_a_mixed_note(self):
+        with (self.root / "wiki/atlas.md").open("a", encoding="utf-8") as page:
+            page.write(f"## Choice 2\n- {OLD} (raw/notes/first.md)\n")
         before = self.note(OLD, NEW, OLD.replace("every", "each"))
         self.ingest()
         prompt = json.loads(self.calls.read_text())["stdin"]
@@ -183,3 +185,10 @@ class Novelty(unittest.TestCase):
         self.ingest()
         prompt = json.loads(self.calls.read_text(encoding="utf-8"))["stdin"]
         self.assertIn("- "+OLD+"\n- "+NEW, prompt)
+
+    def test_missing_cited_raw_file_prevents_reuse(self):
+        self.note(OLD)
+        (self.root / "raw/notes/first.md").unlink()
+        self.ingest()
+        self.assertIn(OLD, json.loads(self.calls.read_text(encoding="utf-8"))["stdin"])
+        self.assertEqual(json.loads((self.root / ".patches/merge.jsonl").read_text())["reused"], [])
