@@ -291,6 +291,45 @@ class Nightly(unittest.TestCase):
         calls = [p for p in self.prompts() if "Harvest the inlined" in p]
         self.assertEqual([(c.count("OLD ENOUGH"), c.count("TOO FRESH")) for c in calls], [(1, 0), (0, 1)])
 
+    def test_stop_capture_and_scan_harvest_a_message_once(self):
+        self.session()
+        work = self.root.parent / "work"
+        work.mkdir()
+        self.conf({"name": "Ayşe", "language": "en", "context_roots": [str(work)]})
+        lock = self.root / ".state/nightly.lock"
+        lock.parent.mkdir(exist_ok=True)
+        lock.touch()  # the gate captures but does not start a run
+        os.utime(lock, (datetime.fromisoformat(NOW).timestamp(),) * 2)
+        path = next(self.home.rglob("*.jsonl"))
+        stat, row = path.stat(), json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**row, "cwd": str(work)}) + "\n", encoding="utf-8")
+        os.utime(path, (stat.st_atime, stat.st_mtime))
+        payload = dict(hook_event_name="Stop", session_id=SID, cwd=str(work), last_assistant_message="Done.", transcript_path=str(path))
+        r = run("gate", root=self.root, env=self.env, stdin=json.dumps(payload))
+        self.assertIn("skip running", r.stdout)
+        self.assertEqual(len(self.ledger()), 1, "Stop queued it")
+        lock.unlink()
+        self.env["FAKE_EMPTY_PACKETS"] = "1"
+        self.assertEqual(self.nightly().returncode, 0)
+        self.assertEqual("".join(p for p in self.prompts() if "Harvest the inlined" in p).count("Widget'lar"), 1)
+
+    def test_first_queue_run_starts_at_the_old_checkpoint(self):
+        self.session()
+        path = next(self.home.rglob("*.jsonl"))
+        row = json.loads(path.read_text(encoding="utf-8"))
+        t = datetime.fromisoformat(NOW) - timedelta(hours=5)
+        row.update(uuid="old", timestamp=t.astimezone(timezone.utc).isoformat(), message={"role": "user", "content": "ALREADY HARVESTED"})
+        stat = path.stat()
+        with path.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+        os.utime(path, (stat.st_atime, stat.st_mtime))
+        (self.root / ".state").mkdir(exist_ok=True)
+        (self.root / ".state/nightly.json").write_text(json.dumps({"last_success": int(t.timestamp()) + 7200}), encoding="utf-8")
+        self.assertEqual(self.nightly().returncode, 0)
+        harvest = next(p for p in self.prompts() if "Harvest the inlined" in p)
+        self.assertIn("Widget'lar", harvest)
+        self.assertNotIn("ALREADY HARVESTED", harvest)
+
     def test_long_session_is_split_losslessly(self):
         t = datetime.fromisoformat(NOW) - timedelta(hours=2)
         ts = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")

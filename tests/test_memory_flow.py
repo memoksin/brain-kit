@@ -135,8 +135,11 @@ class MemoryFlow(unittest.TestCase):
         self.env.update(BRAIN_QMD=str(Path(__file__).with_name("fake_qmd.py")),
                         FAKE_QMD_HITS="unindexed", FAKE_QMD_LOG=str(self.root / "qmd.log"))
         (self.root / "wiki/unindexed.md").write_text("- Found by qmd only.\n")
-        out = self.hook("qmd-hook", self.root, prompt="xyzzy quux abracadabra")
-        self.assertIn("Found by qmd only", out)
+        def found():
+            return "Found by qmd only" in self.hook("qmd-hook", self.root, prompt="xyzzy quux abracadabra")
+        self.assertEqual([found(), found()], [True, False])
+        self.hook("brief", self.root, source="compact")
+        self.assertTrue(found())
 
     def test_reply_is_quoted_and_bearer_masked(self):
         data = dict(cwd=str(self.repo), session_id="abc", hook_event_name="Stop",

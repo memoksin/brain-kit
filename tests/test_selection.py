@@ -56,6 +56,15 @@ class Selection(unittest.TestCase):
         self.assertEqual(out.count("[[capture-"), 3)
         self.assertEqual(len(out), 2400)
 
+    def test_at_most_three_pages(self):
+        names = [f"capture-{i}" for i in range(5)]
+        (self.base / "index.md").write_text("".join(f"- [[{n}]]: capture notes\n" for n in names))
+        for n in names:
+            (self.wiki / f"{n}.md").write_text("- Capture works.")
+        out = select(self.base, "brain", "capture notes")
+        self.assertEqual(out.count("[[capture-"), 3)
+        self.assertLess(len(out), 2400)
+
     def test_large_index_and_latest_claim(self):
         (self.base / "index.md").write_text("padding\n" * 4000 + "- [[atlas]]: measurements\n")
         (self.wiki / "atlas.md").write_text("- obsolete\n" * 2500 + "- Atlas accuracy improved.")
