@@ -103,6 +103,12 @@ minutes stay out of the harvest until the next eligible run.
 
 ## Offline evaluation
 
+Use `brain benchmark --observed-only --days 7` for a quick cost report without
+reading transcripts or journals. `totals` and `observed` separate fresh input,
+cache reads and output tokens. Successful prompt bytes count only completed
+attempts with recorded sizes. They exclude provider wrappers and are not tokens.
+Calls count provider attempts, including failed attempts that used no tokens.
+
 Run `brain benchmark --days 7` to scan twice in a temporary directory.
 The command makes no model calls and prints aggregate JSON. Check
 `replay.unassigned`, `replay.repeat` and `replay.unreadable` first. The replay

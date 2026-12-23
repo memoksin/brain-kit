@@ -13,6 +13,7 @@ from .common import now, root
 PROMPT = Path(__file__).resolve().parent.parent / "prompts" / "harvest.md"
 CAP = 60_000
 SHORT = 20_000
+METRICS = ("calls", "retries", "failures", "units", "input", "output", "cache_read", "successful_prompt_bytes")
 
 
 def _chunks(size, cap):
@@ -82,6 +83,10 @@ def collect(days, current):
     return rows, replay
 
 
+def _count(value):
+    return value if type(value) is int and value > 0 else 0
+
+
 def observed(base, since):
     stages = {}
     try:
@@ -93,15 +98,17 @@ def observed(base, since):
             row = json.loads(line)
         except ValueError:
             continue
-        if not isinstance(row, dict) or (row.get("t") or 0) < since:
+        if not isinstance(row, dict) or not isinstance(row.get("t"), (int, float)) or row["t"] < since:
             continue
-        s = stages.setdefault(str(row.get("stage") or "other"), {
-            "calls": 0, "retries": 0, "failures": 0, "units": 0, "input": 0, "output": 0, "cache_read": 0})
+        stage = str(row.get("stage") or "other")
+        s = stages.setdefault(stage, dict.fromkeys(METRICS, 0))
         s["calls"] += 1
-        s["retries"] += (row.get("attempt") or 1) > 1
+        s["retries"] += _count(row.get("attempt")) > 1
         s["failures"] += row.get("ok") is False
+        if row.get("ok") is True:
+            s["successful_prompt_bytes"] += _count(row.get("prompt_bytes"))
         for key in ("units", "input", "output", "cache_read"):
-            s[key] += row.get(key) or 0
+            s[key] += _count(row.get(key))
     return stages
 
 
@@ -118,6 +125,7 @@ def main(argv):
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--cap", type=int, default=CAP)
     parser.add_argument("--short", type=int, default=SHORT)
+    parser.add_argument("--observed-only", action="store_true", help="read spend counters without scanning sessions")
     parser.add_argument("--decision", action="append", default=[], metavar="LABEL=TEXT")
     args = parser.parse_args(argv)
     decisions = [d.split("=", 1) for d in args.decision]
@@ -126,14 +134,23 @@ def main(argv):
         print("benchmark: invalid window, size or --decision LABEL=TEXT", file=sys.stderr)
         return 2
     base, current = root(), now()
+    stages = observed(base, int((current - timedelta(days=args.days)).timestamp()))
+    summary = {"days": args.days, "observed": stages,
+               "totals": {key: sum(stage[key] for stage in stages.values()) for key in METRICS}}
+    if args.observed_only:
+        if decisions:
+            parser.error("--decision requires a full benchmark")
+        print(json.dumps(summary, indent=2))
+        return 0
     overhead = len(PROMPT.read_bytes())
     rows, replay = collect(args.days, current)
     out = {
-        "replay": {**replay, "fixed_overhead_bytes": replay["calls"] * overhead}, "days": args.days, "sessions": len(rows), "session_bytes": sum(r[2] for r in rows),
+        "replay": {**replay, "fixed_overhead_bytes": replay["calls"] * overhead},
+        "sessions": len(rows), "session_bytes": sum(r[2] for r in rows),
         "harvest_prompt": {"bytes": overhead, "estimated_tokens": overhead // 3},
         "cap": args.cap, "short": args.short,
         "compare": compare(rows, overhead, args.cap, args.short),
-        "observed": observed(base, int((current - timedelta(days=args.days)).timestamp())),
+        **summary,
         "recall": recall(base, (current - timedelta(days=args.days)).date().isoformat(), decisions),
     }
     print(json.dumps(out, indent=2))
