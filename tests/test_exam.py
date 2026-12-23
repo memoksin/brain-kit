@@ -99,3 +99,13 @@ class Exam(unittest.TestCase):
         self.suite.write_text(json.dumps(dict(prompt="nonsense", page=None)))
         (self.base / "index.md").unlink()
         self.assertEqual(run("exam", root=self.base).returncode, 2)
+
+    def test_suite_size_boundaries(self):
+        row = json.dumps(dict(prompt="quota policy", page="atlas", contains="approval"))
+        for size in (0, 100, 101):
+            with self.subTest(size=size):
+                self.suite.write_text("\n".join([row]*size))
+                r = run("exam", root=self.base)
+                self.assertEqual(r.returncode, 0 if size == 100 else 2, r.stderr)
+                if size == 100:
+                    self.assertEqual(json.loads(r.stdout)["passed"], 100)

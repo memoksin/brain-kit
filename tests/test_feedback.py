@@ -210,3 +210,15 @@ class Feedback(unittest.TestCase):
             self.hook(str(i), reply="[["+slug+"]]")
         order = self.hook("probe")
         self.assertLess(order.index("[[alpha]]"), order.index("[[bravo]]"))
+
+    def test_pending_storage_is_bounded_and_evicts_the_oldest_record(self):
+        self.hook("seed")
+        path, = (self.root / ".state/recent").glob("*.feedback")
+        seed, = json.loads(path.read_text())
+        rows = [[seed[0]-1000+i, f"{i:064x}", *seed[2:]] for i in range(1000)]
+        path.write_text(json.dumps(rows))
+        self.hook("new-session")
+        kept = json.loads(path.read_text())
+        self.assertEqual(len(kept), 1000)
+        self.assertEqual(kept[:-1], rows[1:])
+        self.assertNotIn(kept[-1][1], {r[1] for r in rows})

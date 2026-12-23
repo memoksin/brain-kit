@@ -145,9 +145,16 @@ class Novelty(unittest.TestCase):
                 self.assertEqual(ledger.read_bytes(), before)
         self.local["FAKE_CLAUDE_REPLY"] = json.dumps(self.patch)
         self.ingest()
-        self.assertEqual(len(self.calls.read_text(encoding="utf-8").splitlines()), 4)
+        requests = self.calls.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(requests), 4)
+        for request in requests:
+            prompt = json.loads(request)["stdin"]
+            self.assertNotIn(OLD, prompt)
+            self.assertIn(NEW, prompt)
         self.assertIn(NEW, (self.root / "wiki/src-second.md").read_text())
-        self.assertEqual(len(ledger.read_text().splitlines()), 2)
+        receipts = ledger.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(receipts), 2)
+        self.assertEqual(json.loads(receipts[-1])["reused"], [0])
 
     def test_conflicting_project_cannot_suppress_an_exact_claim(self):
         self.note(OLD)
@@ -225,3 +232,16 @@ class Novelty(unittest.TestCase):
         self.assertEqual(json.loads((self.root / ".patches/merge.jsonl").read_text())["reused"], [])
         (self.root / "raw/notes/first.md").write_text(OLD)
         self.assert_reuse_after_repair()
+
+    def test_receipt_requires_the_same_reused_positions(self):
+        self.note(OLD, NEW)
+        self.ingest()
+        (self.root / "wiki/atlas.md").write_text(f"# Atlas\n## Choice 1\n- {NEW} (raw/notes/first.md)\n")
+        self.ingest()
+        first, second = [json.loads(row)["stdin"] for row in self.calls.read_text(encoding="utf-8").splitlines()]
+        self.assertIn(NEW, first)
+        self.assertNotIn(OLD, first)
+        self.assertIn(OLD, second)
+        self.assertNotIn(NEW, second)
+        rows = (self.root / ".patches/merge.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual([json.loads(r)["reused"] for r in rows], [[0], [1]])
