@@ -83,14 +83,36 @@ class MemoryFlow(unittest.TestCase):
 
     def test_a_session_sees_each_note_once_until_compaction(self):
         self.stop()
-        self.assertIn("red sample", self.hook("brief", self.repo, source="startup"))
+        start = self.hook("brief", self.repo, source="startup")
+        self.assertIn("red sample", start)
+        self.assertIn("Failed on noisy", start)
         out = self.hook("qmd-hook", self.repo, prompt="Devam")
-        self.assertNotIn("red sample", out)
-        self.assertIn("Failed on noisy", out)
+        self.assertEqual(out, "")
         self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Devam"), "")
-        self.assertNotIn("red sample", self.hook("brief", self.repo, source="resume"))
-        self.assertIn("red sample", self.hook("brief", self.repo, source="compact"))
-        self.assertIn("Failed on noisy", self.hook("qmd-hook", self.repo, prompt="Devam"))
+        resumed = self.hook("brief", self.repo, source="resume")
+        self.assertNotIn("red sample", resumed)
+        self.assertNotIn("Failed on noisy", resumed)
+        compact = self.hook("brief", self.repo, source="compact")
+        self.assertIn("red sample", compact)
+        self.assertIn("Failed on noisy", compact)
+        self.assertEqual(self.hook("qmd-hook", self.repo, prompt="Devam"), "")
+
+    def test_startup_marks_only_printed_claims_and_keeps_corrections(self):
+        page = self.root / "wiki/atlas.md"
+        page.write_text("- Model results v1. (raw/a.md)\n" + "ş" * 800 + "\n- Model results v2.\n")
+        start = self.hook("brief", self.repo, source="startup")
+        self.assertIn("v1", start)
+        self.assertNotIn("v2", start)
+        def ask():
+            return self.hook("qmd-hook", self.repo, prompt="model results")
+        out = ask()
+        self.assertIn("v2", out)
+        self.assertNotIn("v1", out)
+        page.write_text("- Model results v1. (raw/a.md)\n- Model results v3.\n")
+        out = ask()
+        self.assertIn("v3", out)
+        self.assertNotIn("v1", out)
+        self.assertEqual(ask(), "")
 
     def test_open_tasks_are_shown_once_until_compaction(self):
         (self.root / "inbox/open.md").write_text("- [atlas] test samples\n")
@@ -146,7 +168,7 @@ class MemoryFlow(unittest.TestCase):
                         FAKE_QMD_HITS="unindexed", FAKE_QMD_LOG=str(self.root / "qmd.log"))
         (self.root / "wiki/unindexed.md").write_text("- Found by qmd only.\n")
         def found():
-            return "Found by qmd only" in self.hook("qmd-hook", self.root, prompt="xyzzy quux abracadabra")
+            return "Found by qmd only" in self.hook("qmd-hook", self.root, prompt="missing qmd result")
         self.assertEqual([found(), found()], [True, False])
         self.hook("brief", self.root, source="compact")
         self.assertTrue(found())

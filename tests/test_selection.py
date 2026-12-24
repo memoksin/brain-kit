@@ -33,6 +33,19 @@ class Selection(unittest.TestCase):
         self.assertIn("L2CS failed", out)
         self.assertNotIn("Capture uses hooks", out)
 
+    def test_project_membership_needs_topic_evidence_or_continuation(self):
+        (self.base / "index.md").write_text("- [[atlas]]: map tools\n- [[atlas-web]]: map hosting\n")
+        (self.wiki / "atlas.md").write_text("- Compass orientation.")
+        (self.wiki / "atlas-web.md").write_text("- Uploads.")
+        def ask(prompt):
+            return select(self.base, "atlas", prompt, scoped=True)
+        self.assertEqual(ask("Banana bread"), "")
+        self.assertIn("Compass", ask("compass"))
+        self.assertNotIn("Uploads", ask("compass"))
+        self.assertIn("Compass", ask("Kaldığımız yerden devam edelim"))
+        self.assertIn("Compass", ask("continue"))
+        self.assertEqual(ask("continue banana bread recipe"), "")
+
     def test_unknown_topic_abstains(self):
         self.assertEqual(select(self.base, "other", "xyzzy quux"), "")
 

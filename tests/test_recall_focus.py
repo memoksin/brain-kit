@@ -27,6 +27,18 @@ class RecallFocus(unittest.TestCase):
             return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
         return r.stdout
 
+    def test_fallback_checks_the_prompt_before_the_page_limit(self):
+        for key in ("first", "second", "third"):
+            (self.wiki / (key + ".md")).write_text("- Unrelated. (raw/orchid.md)\n")
+        (self.wiki / "last.md").write_text("- Orchid irrigation schedule.\n")
+        for client in ("claude", "codex"):
+            hits = "first,second,third,last"
+            self.assertEqual(self.hook("unmatched telescope topic", client, hits=hits), "")
+            out = self.hook("orchid irrigation schedule", client, hits=hits)
+            self.assertIn("Orchid irrigation", out)
+            self.assertNotIn("Unrelated", out)
+            self.assertEqual(self.hook("orchid irrigation schedule", client, hits=hits), "")
+
     def test_search_fallback_only_shows_new_evidence(self):
         (self.root / "brain.json").write_text(json.dumps(dict(context_roots=[str(self.root)], recall_learning="on")))
         (self.root / ".state").mkdir()
@@ -34,7 +46,7 @@ class RecallFocus(unittest.TestCase):
         page = self.wiki / "hidden.md"
         for client in ("claude", "codex"):
             page.write_text("- Initial evidence.\n")
-            query = "missing search terms"
+            query = "missing evidence terms"
             self.assertIn("Initial evidence", self.hook(query, client))
             votes, = (self.root / ".state/recent").glob("*.feedback")
             self.assertEqual(len(json.loads(votes.read_text())), 1)

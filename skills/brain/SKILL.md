@@ -22,7 +22,7 @@ Page format: front matter `type`, `sources`, `confirmed`; `# Title`; bullets, ea
 - **Save a link**: `brain clip <url>` prints the raw path, then `brain ingest <raw path>`. Tell the user in 2-4 lines what pages changed.
 - **Save a quick note**: `brain clip <text>` (goes to `inbox/dump.md`; the daily job files it).
 - **Save a finding from this chat**: write `raw/notes/<YYYY-MM-DD>-<slug>.md` (front matter `type: note`, `date`, `sources`), only what was verified; show it in one short block; then `brain ingest` it.
-- **Ask**: `brain find $'intent: ...\nlex: ...\nvec: ...'` (write the lines yourself, in English), open pages with `brain find get <slug>.md`. Before saying it is not there: a second `find` with other words, and a text search in `wiki/`. Cite pages. Not in the wiki: say so plainly.
+- **Ask**: Use sufficient hook evidence first. Otherwise run `brain find $'intent: ...\nlex: ...\nvec: ...'` (write the lines yourself, in English), open pages with `brain find get <slug>.md`. Focused search returns up to eight matches across projects. For discovery or incomplete results use `brain find --all "<query>"`. Check errors, alternate terms and `wiki/` before reporting no evidence. Cite pages. Not in the wiki: say so plainly.
 - **Past sessions**: `brain recall "<words>"` searches raw session text.
 - **Lint**: pages changed since the last `lint` entry in `log.md`: broken links, orphans, missing index lines. `brain doctor` gives the health list. Fix links and index; ask before changing claims.
 - **Proposals**: `/brain-kit:review`.

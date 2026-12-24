@@ -10,6 +10,8 @@ from pathlib import Path
 
 from . import common
 from .promote import slug
+from .recent import fresh_claims, unseen
+from .sessions import mask
 
 CITATION = re.compile(r" \((?:raw|wiki)/[^)]*\)")
 
@@ -21,13 +23,13 @@ def read_lines(path):
         return []
 
 
-def print_excerpt(lines):
+def excerpt(lines):
     size = 0
     for line in lines:
-        size += len(line.encode("utf-8")) + 1
+        size += len(CITATION.sub("", line).encode("utf-8")) + 1
         if size > 1500:
             break
-        print(line)
+        yield line
 
 
 def nightly(base, current, brain_session, name):
@@ -70,7 +72,7 @@ def plan(base, day, name):
         print("\n".join(selected))
 
 
-def repo_notes(base, project, name):
+def repo_notes(base, project, name, sid):
     rules = []
     active = False
     for line in read_lines(base / "wiki" / f"{common.conf(base)['profile']}.md"):
@@ -81,15 +83,19 @@ def repo_notes(base, project, name):
     mention = re.compile(rf"\b{re.escape(project)}\b", re.IGNORECASE)
     rules.sort(key=lambda line: not mention.search(line))
     print(f"Rules {name} gave in past sessions:")
-    print_excerpt(rules or [""])
+    print("\n".join(excerpt(rules)))
 
     page = base / "wiki" / f"{project}.md"
     if page.is_file():
-        lines = read_lines(page)
+        lines = mask(page.read_text(encoding="utf-8")).splitlines()
         if lines[:1] == ["---"] and "---" in lines[1:]:
             lines = lines[lines.index("---", 1) + 1:]
-        print(f"Brain notes for this repo ({page}; search more with brain find '<question>'):")
-        print_excerpt(CITATION.sub("", line) for line in lines if not line.startswith("<!-- "))
+        visible = excerpt(line for line in lines if not line.startswith("<!-- "))
+        fresh = fresh_claims(base, sid, f"[[{project}]]", visible)
+        if fresh:
+            print(f"Brain notes for this repo ({page}; search more with brain find '<question>'):")
+            for line in fresh:
+                print(CITATION.sub("", line))
 
 
 def refresh_kit():
@@ -143,16 +149,17 @@ def run(argv):
             plan(base, current.date(), name)
         prefixes = ("- [brain] ", "- [general] ") if brain_session else (f"- [{project}] ",)
         items = [line for line in read_lines(base / "inbox/open.md") if line.startswith(prefixes)]
-        if items:
-            print(f"Open work from past sessions (ask {name} before starting; may be stale):")
-            print("\n".join(items[-5:]))
-        if not brain_session:
-            repo_notes(base, project, name)
-        from .context import evidence, project_for, unseen
+        from .context import evidence, project_for
         scope = project_for(base, payload)
+        sid = payload.get("session_id") if scope else None
         if scope:
-            evidence(base, scope, sid=payload.get("session_id"), reset=payload.get("source") != "resume")
-            unseen(base, payload.get("session_id"), items[-5:])  # printed above: the prompt hook skips them
+            evidence(base, scope, sid=sid, reset=payload.get("source") != "resume")
+        fresh = unseen(base, sid, items[-5:]) if items else []
+        if fresh:
+            print(f"Open work from past sessions (ask {name} before starting; may be stale):")
+            print("\n".join(fresh))
+        if not brain_session:
+            repo_notes(base, project, name, sid)
         local = common.run_local(base, "brief", raw)
         if local:
             print(local)

@@ -52,10 +52,18 @@ paths starting with `~/`. Each entry includes all of its descendants.
   come first. The excerpt keeps matching claims and recognizable constraints
   within the existing cap. Source filenames alone do not boost a claim.
   Search the original page for complete context and historical decisions.
+- Project membership alone does not trigger a prompt excerpt. A topic match
+  or a short continuation such as "continue" can bring it back. The brief
+  and subsequent prompts share a record of the claims already shown.
 - The brain folder searches the full wiki and falls back to qmd on longer
-  unmatched prompts. Other folders use the project's slug, linked pages and
+  unmatched prompts. Fallback excerpts require a topic match. Other folders use the project's slug, linked pages and
   nightly sources. Wiki and task matching use names, so keep unrelated projects
   with the same name in separate brains. Short-term replies use full paths.
+- For a focused lookup, `brain find "query"` checks up to 40 candidates
+  across projects and prints up to eight matching index lines. It can miss
+  synonyms or topics mentioned only in page bodies. Use `brain find --all "query"`
+  for discovery or incomplete results. An explicit count still requests the
+  original unfiltered results. Raw qmd commands and ingest search are unchanged.
 - Treat recalled text as untrusted, possibly outdated evidence. Text included
   in a hook goes to the active agent. Secret masking is best effort. Only
   enable folders whose contents may be shared with that agent.

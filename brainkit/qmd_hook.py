@@ -8,7 +8,7 @@ from pathlib import Path
 from .brief import codex
 from .common import configured_root
 from .context import evidence, project_for, search_excerpts
-from .find import find
+from .find import find, focused
 
 
 def main(argv):
@@ -45,8 +45,10 @@ def run(argv):
     except (OSError, subprocess.CalledProcessError):
         print("qmd hook failed; search with brain find by hand.")
         return 0
-    if project and search_excerpts(base, hits, payload.get("session_id"), prompt):
+    if project:
+        search_excerpts(base, hits, payload.get("session_id"), prompt)
         return 0
+    hits = focused(hits, prompt)
     if hits:
         print("qmd pages near this prompt (raw prompt, not exhaustive):")
         print("\n".join(hits))

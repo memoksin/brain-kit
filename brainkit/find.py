@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 from .common import root
@@ -49,19 +50,45 @@ def find(query, count="40", quiet=False):
     return hits
 
 
+def focused(hits, query):
+    from .selection import focus_terms, matched_terms
+    terms = focus_terms(query)
+    matches = {line: matched_terms(terms, line) for line in hits}
+    candidates = [line for line, words in matches.items() if words]
+    if len(candidates) <= 8:
+        return candidates
+    # Prefer distinctive matches at the cutoff, retaining qmd order among survivors.
+    frequency = Counter(word for words in matches.values() for word in words)
+
+    def score(line):
+        return sum(weight / frequency[word] for word, weight in matches[line].items())
+
+    best = set(sorted(candidates, key=score, reverse=True)[:8])
+    return [line for line in candidates if line in best]
+
+
 def main(argv):
+    broad = argv[:1] == ["--all"]
+    if broad:
+        argv = argv[1:]
     count = argv[1] if len(argv) == 2 else ""
+    invalid_args = len(argv) > 2 or (len(argv) == 2 and not count.isdecimal())
+    if not argv or not argv[0].strip() or (broad and invalid_args):
+        print('usage: brain find [--all] "<query>" [n]', file=sys.stderr)
+        return 1
     try:
         # A query is one argument with an optional count; qmd verbs and options are raw.
-        if (not argv or argv[0] in RAW or argv[0].startswith("-") or len(argv) > 2
-                or count and not count.isdecimal()):
+        if not broad and (argv[0] in RAW or argv[0].startswith("-") or invalid_args):
             return qmd(argv).returncode
-        if not argv[0]:
-            print('usage: brain find "<query>" [n]', file=sys.stderr)
-            return 1
-        for line in find(argv[0], count or "40"):
+        hits = find(argv[0], count or "40")
+        if not broad and not count:
+            hits = focused(hits, argv[0])
+            if not hits:
+                print("No focused matches. Try brain find --all with alternate terms.", file=sys.stderr)
+        for line in hits:
             print(line)
     except subprocess.CalledProcessError as e:
+        print("qmd search failed.", file=sys.stderr)
         return e.returncode
     except OSError as e:
         print(e, file=sys.stderr)

@@ -30,7 +30,7 @@ class Search(unittest.TestCase):
         return [json.loads(l) for l in self.log.read_text(encoding="utf-8").splitlines()] if self.log.exists() else []
 
     def test_find_refreshes_then_prints_index_lines(self):
-        r = run("find", "local search tool", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd,ghost"})
+        r = run("find", "--all", "local search tool", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd,ghost"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout.splitlines(), ["- [[qmd]]: local Markdown search with BM25 and vectors.",
                                                  "- [[ghost]]: (not in index.md)"])
@@ -38,6 +38,42 @@ class Search(unittest.TestCase):
         self.assertEqual([x["argv"][0] for x in c], ["update", "embed", "query"])
         self.assertEqual(c[2]["argv"], ["query", "local search tool", "-n", "40", "--files", "--no-rerank"])
         self.assertEqual(Path(c[2]["cwd"]).resolve(), self.root.resolve())
+
+    def test_find_filters_before_limiting_and_keeps_discovery(self):
+        names = [f"store-{i}" for i in range(10)]
+        (self.root / "index.md").write_text(
+            "".join(f"- [[{key}]]: local Turkish stores\n" for key in names)
+            + "- [[radio]]: speech synthesis\n- [[studio]]: TTS samples\n")
+        env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["radio", "studio"]))
+        query = "Turkish local TTS"
+        focused = run("find", query, root=self.root, env=env)
+        self.assertEqual(focused.stdout.splitlines(), ["- [[radio]]: speech synthesis", "- [[studio]]: TTS samples"])
+        self.assertEqual(len(run("find", "--all", query, root=self.root, env=env).stdout.splitlines()), 12)
+        self.assertEqual(len(run("find", "stores", root=self.root, env=env).stdout.splitlines()), 8)
+        self.assertFalse(run("find", "unknown", root=self.root, env=env).stdout)
+        calls = self.calls()
+        self.assertNotEqual(run("find", "  ", root=self.root, env=env).returncode, 0)
+        self.assertEqual(self.calls(), calls)
+
+    def test_common_hits_do_not_crowd_out_a_specific_late_hit(self):
+        names = [f"gpu-{i}" for i in range(10)]
+        (self.root / "index.md").write_text(
+            "".join(f"- [[{key}]]: performance results\n" for key in names)
+            + "- [[metal]]: custom kernel configuration\n")
+        env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["metal"]))
+        focused = run("find", "Metal performance", root=self.root, env=env)
+        self.assertIn("[[metal]]", focused.stdout)
+        self.assertEqual(len(focused.stdout.splitlines()), 8)
+        self.assertEqual(len(run("find", "Metal performance", "40", root=self.root, env=env).stdout.splitlines()), 11)
+
+    def test_exact_terms_survive_prefix_matches(self):
+        names = [f"weather-{i}" for i in range(9)]
+        (self.root / "index.md").write_text(
+            "".join(f"- [[{key}]]: cloudburst detection\n" for key in names)
+            + "- [[server]]: cloud infrastructure\n")
+        env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["server"]))
+        result = run("find", "cloud", root=self.root, env=env)
+        self.assertIn("[[server]]", result.stdout)
 
     def test_find_takes_count(self):
         run("find", "x", "5", root=self.root, env=self.env)

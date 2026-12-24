@@ -43,7 +43,11 @@ def _norm(text: str) -> str:
 
 
 def _tokens(text: str) -> list:
-    return [t for t in _WORD.findall(_norm(text)) if len(t) >= 3 and t not in _STOP]
+    text = _norm(text)
+    tokens = [t for t in _WORD.findall(text) if len(t) >= 3 and t not in _STOP]
+    if re.search(r"\b(?:speech[- ]synthesis|text[- ]to[- ]speech|seslendirme\w*)\b", text):
+        tokens.append("tts")
+    return tokens
 
 
 def _match(a: str, b: str) -> bool:
@@ -102,6 +106,24 @@ def _body_lines(text: str) -> list:
     return out
 
 
+def focus_terms(prompt):
+    prompt = prompt[:2000] + " " + prompt[-500:] if len(prompt) > 2500 else prompt
+    ptoks = list(dict.fromkeys(_tokens(prompt)))[:32]
+    ptoks += [word for key, word in _TERMS.items() if any(t.startswith(key) for t in ptoks)]
+    if "context" in ptoks and "collection" in ptoks:
+        ptoks.extend(["memory", "hook", "harvest"])
+    if any(t.startswith(("baska", "alternatif", "another", "different", "deneyelim")) for t in _WORD.findall(_norm(prompt))):
+        ptoks.extend(["comparison", "candidates"])
+    terms = set(ptoks)
+    # Language and deployment qualifiers alone rarely identify the subject.
+    return terms - {"local", "offline", "turkish", "english", "turkce", "intent", "lex", "vec"} or terms
+
+
+def matched_terms(terms, text):
+    words = set(_tokens(text))
+    return {term: 1 if term in words else 0.5 for term in sorted(terms) if _hit(term, words)}
+
+
 def select(base: Path, project: str, prompt: str, *, scoped=False, hints="") -> str:
     try:
         root = base.resolve(strict=True)
@@ -126,13 +148,7 @@ def select(base: Path, project: str, prompt: str, *, scoped=False, hints="") -> 
     if not entries:
         return ""
 
-    prompt = prompt[:2000] + " " + prompt[-500:] if len(prompt) > 2500 else prompt
-    ptoks = list(dict.fromkeys(_tokens(prompt)))[:32]
-    ptoks += [word for key, word in _TERMS.items() if any(t.startswith(key) for t in ptoks)]
-    if "context" in ptoks and "collection" in ptoks:
-        ptoks.extend(["memory", "hook", "harvest"])
-    if any(t.startswith(("baska", "alternatif", "another", "different", "deneyelim")) for t in _WORD.findall(_norm(prompt))):
-        ptoks.extend(["comparison", "candidates"])
+    ptoks = focus_terms(prompt)
     nprompt = " " + re.sub(r"[^a-z0-9-]", " ", _norm(prompt)) + " "
     proj = _tokens(project)
     anchors = set(_tokens(hints)) - set(ptoks)
@@ -165,7 +181,12 @@ def select(base: Path, project: str, prompt: str, *, scoped=False, hints="") -> 
     keys = [key for _, key in scored]
     if scoped:
         keys = project_pages(wiki_root, keys, project, linked)
-    return excerpts(wiki_root, keys[:12], ptoks + proj)
+        follow_up = re.fullmatch(
+            r"(?:devam(?: et| edelim)?|kaldigimiz yerden(?: devam(?: edelim)?| gidelim)?|nerede kalmistik|"
+            r"continue|resume|go on|keep going|where were we)", _norm(prompt).strip(" .!?"))
+        if follow_up:
+            return excerpts(wiki_root, [k for k in keys if k == project or docs[k] & anchors], proj)
+    return excerpts(wiki_root, keys[:12], ptoks, descriptions=entries if scoped else None)
 
 
 def project_pages(wiki_root, keys, project, linked):
@@ -189,7 +210,7 @@ def project_pages(wiki_root, keys, project, linked):
     return selected
 
 
-def excerpts(wiki_root, keys, tokens):
+def excerpts(wiki_root, keys, tokens, *, descriptions=None):
     blocks = []
     terms = set(tokens)
     if wiki_root.is_symlink():
@@ -214,6 +235,8 @@ def excerpts(wiki_root, keys, tokens):
             rank.append((stale, -ov, ln.startswith("#"), i))
         rank.sort()
         strength = max((-score for stale, score, heading, _ in rank if not stale and not heading), default=0)
+        if descriptions is not None and not strength and not matched_terms(terms, slug + " " + descriptions[slug]):
+            continue
         if strength >= 2:
             # Put direct evidence ahead of filler before applying the character cap.
             picked = [i for stale, score, heading, i in rank

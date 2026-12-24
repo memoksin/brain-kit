@@ -138,6 +138,12 @@ def unseen(base, sid, pieces, reset=False):
     return [p for p, key in zip(pieces, keys) if key not in seen]
 
 
+def fresh_claims(base, sid, title, lines):
+    # Include the page and original citation even when the brief hides the citation.
+    claims = [title + "\n" + line.strip() for line in lines if line.strip()]
+    return [claim.partition("\n")[2] for claim in unseen(base, sid, claims)] if claims else []
+
+
 def recent(base: Path, project: Path, skip=None, sid=None, reset=False) -> str:
     """Newest replies in the project. `skip` leaves out one session's own replies, `sid` what it was shown before."""
     items = [i for i in _load(_file(base, project), now()) if skip is None or i["sid"] != skip]
