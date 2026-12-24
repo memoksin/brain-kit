@@ -1,33 +1,126 @@
-# brain-kit
+# Brain Kit
 
-> **Early beta.** Things change and break. Use it only if you are fine with that.
+A second brain for Claude Code and Codex. Brain Kit turns local coding sessions
+into a Markdown wiki you can inspect, edit and keep in your own Git repository.
+It brings relevant decisions back when you start a session or ask a question.
 
-A second brain for people who work with coding agents. It reads your Claude Code, Cowork (local tasks), Codex, ChatGPT Work (local chats), Droid and OpenCode sessions, keeps what is worth keeping in a plain-Markdown wiki, and gives it back to your agents when they need it.
+**Example · fictional project**
+Yesterday you chose a three-retry limit in Atlas. Today you open Atlas in
+another client. The startup brief quotes the decision from `wiki/atlas.md`.
+With project memory enabled, asking about retries in that session skips
+the same line. Change the limit to two in the wiki and the corrected line
+can appear on the next matching prompt.
 
-- Runs on macOS and Windows. Needs Python 3.10+, git and Claude Code or Codex CLI (ChatGPT plan).
-- Your data stays in a local `brain/` folder. A private GitHub backup is optional.
-- No server, no telemetry. Usage analytics are opt-in and never leave your computer.
+## Try it without your history
 
-## Install
+From a checkout with Python 3.10+ and Git, run this offline example.
+It uses a temporary project and a fake search backend. No setup, downloads,
+session history or model account required.
 
-With Claude Code:
-
+```sh
+python3 -m unittest discover -s tests -p test_memory_flow.py -k startup_marks -v
 ```
-/plugin marketplace add memoksin/brain-kit
+
+Look for `OK`. The [test](tests/test_memory_flow.py) checks that a startup
+excerpt appears once, a clipped line can still surface and corrections survive.
+
+## Before setup
+
+**Local storage, provider-backed processing.** This package contains the
+engine. Setup creates a separate data repository for you. Use a new private
+folder, never a project checkout or a folder from an untrusted source.
+Brain Kit can run scripts from the data folder's `bin/local/` and a saved
+status line command. Treat a restored folder as executable code.
+
+- Once configured, SessionStart and Stop can automatically launch a job.
+  The first scan looks back up to seven days across supported local histories
+  (Claude Code, Cowork, Codex, ChatGPT Work, Droid and OpenCode). The agent
+  list and `context_roots` **do not restrict this scan**. Startup can show
+  profile rules, open tasks and matching repository notes without those roots.
+- Session text, project details, notes and wiki content may reach the providers
+  you select, including fallbacks. Hook output goes to the active agent.
+  Masking can miss secrets. Plans have quotas and API use can incur charges.
+  Skip setup on a machine with history you cannot share.
+- Usage advice is optional. When analytics is on, plan names and aggregate
+  usage, limits and failure counts can go to the model for weekly advice.
+  Set `"analytics": false` in `brain.json` to opt out. Local job accounting
+  still runs. Previous versions understated this transfer. Check existing
+  settings before enabling hooks.
+- Search uses qmd, which can download models. Clipping a URL contacts
+  external sites and may use third-party services. An optional private
+  GitHub push uploads tracked history, including settings and notes.
+  Review files and history first. Keep the data repo private.
+
+## Quickstart · opt-in public beta
+
+Use a fresh client profile with no existing `brain-kit` marketplace.
+The preview tag is `v0.4.1-beta.1` and both plugin manifests use `0.4.1`.
+Omitting the ref follows the default branch. The two channels share a
+marketplace name, so use only one per profile.
+
+Requirements on macOS or Windows: Python 3.10+, Git, a POSIX shell
+(Git Bash on Windows), qmd for indexed search and an authenticated
+Claude Code or Codex CLI. The core Python code uses the standard library.
+
+**Claude Code** — run inside Claude Code.
+
+```text
+/plugin marketplace add memoksin/brain-kit#v0.4.1-beta.1
 /plugin install brain-kit@brain-kit
-/brain-kit:setup
 ```
 
-With ChatGPT (Codex):
+**Codex** — run in a terminal.
 
-```
-codex plugin marketplace add memoksin/brain-kit
+```sh
+codex plugin marketplace add memoksin/brain-kit --ref v0.4.1-beta.1
 codex plugin add brain-kit@brain-kit
 ```
 
-Then ask Codex to run the brain-kit setup skill. Setup asks which plans you have and saves the order brain's own jobs use as `llm` in `brain.json` (e.g. `["codex", "claude"]`); if the first is missing or fails, the next one runs. `api` (Claude on an Anthropic API key from `BRAIN_API_KEY`, `ANTHROPIC_API_KEY` or, on macOS, the Keychain item named in `api_keychain`) can go first to spend prepaid credit before your plans.
+1. Check the installed version and review the [Claude](hooks/hooks.json)
+   or [Codex](hooks/codex-hooks.json) commands before enabling hooks.
+   If your administrator already supplies these hooks, avoid a second copy.
+2. In a new session run `/brain-kit:setup` in Claude Code or explicitly
+   invoke the Brain Kit setup skill in Codex. Both clients can share one
+   setup. Choose an empty private folder, one provider and no optional
+   services for the simplest start. Never put API keys in chat.
+3. Add `~/.local/bin` to PATH if prompted. Run `brain doctor` (silent when
+   clean) and `brain gate --dry-run` (prints a decision without launching).
+   `brain nightly --dry-run` scans history and can write local staging files.
+   It does not call a model or disable future automatic jobs.
 
-The setup command asks a few questions and does the rest.
+After a successful run, inspect `inbox/digest/` and `wiki/`. Try
+`brain find "retry policy"` and broaden with `brain find --all "retries"`.
+Run setup again on the same data folder to change settings.
+
+## Upgrade, pause or roll back
+
+1. Before switching versions, disable the plugin hooks in both clients,
+   let running jobs finish and back up the entire private data directory
+   including ignored state. Save `~/.brain-kit.json` and any Claude settings
+   you changed. Disabling hooks does not cancel a running job.
+2. For an unpinned Git marketplace, refresh with
+   `claude plugin marketplace update brain-kit` then
+   `claude plugin update brain-kit@brain-kit`, or
+   `codex plugin marketplace upgrade brain-kit` then
+   `codex plugin add brain-kit@brain-kit`. Claude setup enables automatic
+   updates when its marketplace entry is present. A tag stays pinned.
+3. To switch pins, uninstall the plugin and remove only its marketplace
+   in that profile. Use `claude plugin uninstall brain-kit@brain-kit`
+   and `claude plugin marketplace remove brain-kit`, or
+   `codex plugin remove brain-kit@brain-kit` and
+   `codex plugin marketplace remove brain-kit`. Repeat Quickstart with
+   the previous tag (for example `v0.4.0`) or omit the ref for the default
+   channel. Keep the data folder. Code rollback does not revert data.
+4. Verify the version in a fresh session. SessionStart refreshes the CLI
+   pointer. If it is stale, run setup from the installed version with the
+   existing folder. Check `brain doctor` and `brain gate --dry-run` again.
+   For permanent removal, first rerun setup with the Claude status line
+   off to restore the previous command. Uninstall leaves the data,
+   CLI shim and pointer on disk.
+
+See [Claude marketplace refs](https://code.claude.com/docs/en/plugins/install#add-a-marketplace)
+and [Codex marketplace refs](https://developers.openai.com/plugins/build/plugins).
+[Release notes](RELEASE_NOTES.md) · [MIT license](LICENSE)
 
 ## Optional project memory
 
@@ -208,10 +301,3 @@ overhead, open work, retries and output. Three bytes per token is a heuristic.
 Older rows appear under `other`. Use repeatable `--decision label=phrase`
 options to check literal phrases in existing journals. This measures phrase
 presence only. Evaluate decision accuracy separately against reviewed examples.
-
-## Update
-
-Claude Code: setup turns on auto-update, so new releases arrive at your next session. By hand: `claude plugin update brain-kit@brain-kit`.
-Codex: `codex plugin marketplace upgrade`.
-
-License: MIT

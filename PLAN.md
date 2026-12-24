@@ -44,9 +44,9 @@ On Pro, setup recommends the statusline wrapper for this reason (local data, sam
 
 Claude Code, Droid, OpenCode (exist), Codex (new: `~/.codex/sessions/**/*.jsonl`). Project dir names on Windows look like `C--Users-x-proj`.
 
-## Usage analytics (opt-in, local only)
+## Usage analytics (opt-in)
 
-- Setup asks. Consent text: data stays on this computer, is never sent anywhere, only used to tell the user whether their plans fit.
+- Setup asks before enabling model-backed advice. Aggregate usage and plan details can go to the selected provider.
 - `.state/usage.jsonl` (not in git): tokens per agent/model/day from session logs, plus brain's own jobs.
 - 5h / weekly limit %: verified 2026-12-06, statusline stdin JSON has `rate_limits.five_hour` / `.seven_day` (`used_percentage`, `resets_at`). Plugins cannot set statusLine, so setup (after asking) points statusLine at `brainkit statusline`: it appends a throttled snapshot to `.state/limits.jsonl`, then pipes stdin to the user's previous statusline command and prints its output. No consent = no wrapper.
 - Weekly report in the digest. The agent writing it MUST use its own judgement, not a fixed rule table. Facts it gets: plans per agent, usage per window, ingest failure counts.
