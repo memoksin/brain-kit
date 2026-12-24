@@ -61,6 +61,24 @@ class CodexHooks(unittest.TestCase):
             cmds = [h["command"] for g in hooks[event] for h in g["hooks"] if " gate" in h["command"]]
             self.assertTrue(cmds and all(c.endswith("gate >/dev/null") for c in cmds), event)
 
+    def test_damaged_pointer_cannot_start_jobs_or_break_prompt_hooks(self):
+        payload = json.dumps({"cwd": str(self.root), "prompt": "what is the local search policy?"})
+        for pointer in ({}, {"root": "."}, {"root": str(self.root / "missing")}):
+            (self.home / ".brain-kit.json").write_text(json.dumps(pointer), encoding="utf-8")
+            with self.subTest(pointer=pointer):
+                for args in (("qmd-hook",), ("qmd-hook", "--codex"), ("gate", "--dry-run")):
+                    r = run(*args, env=self.env, stdin=payload)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    self.assertNotIn("start ", r.stdout)
+                    self.assertNotIn("Traceback", r.stderr)
+
+    def test_prompt_hook_ignores_invalid_config_for_both_clients(self):
+        (self.root / "brain.json").write_text("[]", encoding="utf-8")
+        payload = json.dumps({"cwd": str(self.root), "prompt": "what is the local search policy?"})
+        for args in ((), ("--codex",)):
+            r = run("qmd-hook", *args, env=self.env, stdin=payload)
+            self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
+
     def test_manifest(self):
         m = json.loads((KIT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
         claude = json.loads((KIT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))

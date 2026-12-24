@@ -131,9 +131,9 @@ def install_shim(shim):
     if os.name == "nt":
         # A cmd file must stay ASCII even under a non-ASCII user profile.
         python = '"' + executable.replace("%", "%%") + '"' if executable.isascii() else "python"
-        text = f'@echo off\ncall {python} -c "{LAUNCH}" %*\n'
+        text = f'@echo off\n{python} -I -c "{LAUNCH}" %*\n'
     else:
-        text = f'#!/bin/sh\nexec {shlex.quote(executable)} -c {shlex.quote(LAUNCH)} "$@"\n'
+        text = f'#!/bin/sh\nexec {shlex.quote(executable)} -I -c {shlex.quote(LAUNCH)} "$@"\n'
     write_atomic(shim, text)
     if os.name != "nt":
         shim.chmod(0o755)
@@ -169,14 +169,12 @@ def statusline_update(path, command, enabled, config):
 
 def auto_update(path, settings):
     """Turn on background updates for the brain-kit marketplace; third-party marketplaces start with them off."""
-    if settings is None:
-        settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    entry = (settings.get("extraKnownMarketplaces") or {}).get("brain-kit")
-    if not isinstance(entry, dict):
-        return settings or None
-    if entry.get("autoUpdate") is not True:
-        settings["extraKnownMarketplaces"]["brain-kit"] = {**entry, "autoUpdate": True}
-    return settings
+    current = settings if settings is not None else (json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {})
+    marketplaces = current.get("extraKnownMarketplaces") or {}
+    entry = marketplaces.get("brain-kit")
+    if not isinstance(entry, dict) or entry.get("autoUpdate") is True:
+        return settings
+    return {**current, "extraKnownMarketplaces": {**marketplaces, "brain-kit": {**entry, "autoUpdate": True}}}
 
 
 def backup_settings(path):
@@ -199,6 +197,8 @@ def main(argv):
         if folder.parts and folder.parts[0] == "~":
             folder = home().joinpath(*folder.parts[1:])
         folder = folder.resolve()
+        if folder.exists() and not (folder / "brain.json").is_file() and any(folder.iterdir()):
+            raise ValueError("choose an empty folder or an existing Brain Kit data folder")
         config = conf(folder)
         config.update((key, answers[key]) for key in ("name", "language", "analytics"))
         if "llm" in answers:

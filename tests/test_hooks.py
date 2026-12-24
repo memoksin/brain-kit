@@ -1,11 +1,13 @@
 """Hooks (seam 5): SessionStart brief and the statusline wrapper. Truth: old bin/brief (minus Memo-only parts) + PLAN.md."""
 import json
+import os
+import subprocess
 import sys
 import unittest
 from datetime import datetime
 from pathlib import Path
 
-from helpers import run, temp_root
+from helpers import KIT, run, temp_root
 
 NOW = "2026-11-21T10:00:00"
 
@@ -115,6 +117,13 @@ class Hooks(unittest.TestCase):
         self.statusline(payload)
         self.statusline(payload)
         self.assertEqual(len(self.snaps()), 1)
+
+    def test_unconfigured_statusline_ignores_working_directory(self):
+        (self.home / ".brain-kit.json").unlink()
+        (self.repo / "brain.json").write_text(json.dumps({"statusline_prev": "echo unexpected"}))
+        r = subprocess.run([sys.executable, str(KIT / "brain.py"), "statusline"], cwd=self.repo,
+                           env={**os.environ, **self.env}, input="{}", text=True, capture_output=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
 
     def test_statusline_without_limits_or_prev(self):
         out, _ = self.statusline({"model": {"id": "x"}}, prev=False)

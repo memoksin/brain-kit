@@ -20,7 +20,11 @@ def configured_root():
         return Path(os.environ["BRAIN_ROOT"]).resolve()
     p = pointer()
     if p.is_file():
-        return Path(json.loads(p.read_text(encoding="utf-8"))["root"]).resolve()
+        data = json.loads(p.read_text(encoding="utf-8"))
+        folder = data.get("root") if isinstance(data, dict) else None
+        if not isinstance(folder, str) or not Path(folder).is_absolute() or not (Path(folder) / "brain.json").is_file():
+            raise ValueError("invalid brain folder; rerun setup")
+        return Path(folder).resolve()
     return None
 
 
@@ -48,6 +52,8 @@ def conf(base=None):
     """Settings from <root>/brain.json over DEFAULTS."""
     p = (base or root()) / "brain.json"
     data = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    if not isinstance(data, dict):
+        raise ValueError("brain.json must contain an object")
     return {**DEFAULTS, **data}
 
 

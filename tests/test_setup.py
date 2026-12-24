@@ -146,6 +146,24 @@ class Setup(unittest.TestCase):
         self.assertEqual(bump("0.1.9", "minor"), "0.2.0")
         self.assertEqual(bump("1.4.2", "major"), "2.0.0")
 
+    def test_setup_refuses_unrelated_nonempty_folder_before_writes(self):
+        self.folder.mkdir()
+        (self.folder / "existing").touch()
+        answers = self.home / "answers.json"
+        answers.write_text(json.dumps({**ANSWERS, "folder": str(self.folder)}), encoding="utf-8")
+        r = run("setup", "--answers", str(answers), env=self.env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list(self.folder.iterdir()), [self.folder / "existing"])
+        self.assertFalse((self.home / ".brain-kit.json").exists())
+
+    def test_codex_setup_leaves_unrelated_claude_settings_alone(self):
+        path = self.home / ".claude/settings.json"
+        path.parent.mkdir()
+        path.write_text('{"model":"custom"}', encoding="utf-8")
+        self.setup_(llm=["codex"])
+        self.assertEqual(path.read_text(encoding="utf-8"), '{"model":"custom"}')
+        self.assertFalse(path.with_suffix(".json.brain-kit.bak").exists())
+
     def test_bad_answers_change_nothing(self):
         f = self.home / "answers.json"
         f.write_text(json.dumps({"name": "", "folder": str(self.folder)}), encoding="utf-8")

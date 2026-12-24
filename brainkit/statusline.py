@@ -3,7 +3,6 @@ import json
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 from . import common
 
@@ -37,12 +36,13 @@ def main(argv):
     try:
         stdin = sys.stdin.buffer.read()
         base = common.configured_root()
-        if base is not None:
-            try:
-                record_limits(base, stdin)
-            except Exception as exc:
-                print(f"statusline: {exc}", file=sys.stderr)
-        previous = common.conf(base or Path.cwd()).get("statusline_prev")
+        if base is None:
+            return 0
+        try:
+            record_limits(base, stdin)
+        except Exception as exc:
+            print(f"statusline: {exc}", file=sys.stderr)
+        previous = common.conf(base).get("statusline_prev")
         if previous:
             result = subprocess.run(previous, shell=True, input=stdin, stdout=subprocess.PIPE)
             sys.stdout.buffer.write(result.stdout)

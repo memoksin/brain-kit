@@ -12,33 +12,33 @@ from .find import find, focused
 
 
 def main(argv):
-    return codex("UserPromptSubmit", run, argv)
+    try:
+        return codex("UserPromptSubmit", run, argv)
+    except Exception as exc:
+        print(f"brain context: {type(exc).__name__}", file=sys.stderr)
+        return 0
 
 
 def run(argv):
     if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk-"):
         return 0
-    try:
-        payload = json.load(sys.stdin)
-        if not isinstance(payload, dict):
-            return 0
-        cwd = payload.get("cwd")
-        base = configured_root()
-        if base is None or not isinstance(cwd, str) or not Path(cwd).is_absolute():
-            return 0
-        prompt = payload.get("prompt")
-        if not isinstance(prompt, str):
-            return 0
-        prompt = prompt.replace("\n", " ").strip()
-        if not prompt or prompt.startswith(("/", "!")) or "<task-notification>" in prompt:
-            return 0
-        project = project_for(base, payload)
-        if project and (evidence(base, project, prompt, payload.get("session_id")) or project != base):
-            return 0
-        if len(prompt) < 15 or not Path(cwd).resolve().is_relative_to(base):
-            return 0
-    except (ValueError, OSError, RuntimeError) as exc:
-        print(f"brain context: {type(exc).__name__}", file=sys.stderr)
+    payload = json.load(sys.stdin)
+    if not isinstance(payload, dict):
+        return 0
+    cwd = payload.get("cwd")
+    base = configured_root()
+    if base is None or not isinstance(cwd, str) or not Path(cwd).is_absolute():
+        return 0
+    prompt = payload.get("prompt")
+    if not isinstance(prompt, str):
+        return 0
+    prompt = prompt.replace("\n", " ").strip()
+    if not prompt or prompt.startswith(("/", "!")) or "<task-notification>" in prompt:
+        return 0
+    project = project_for(base, payload)
+    if project and (evidence(base, project, prompt, payload.get("session_id")) or project != base):
+        return 0
+    if len(prompt) < 15 or not Path(cwd).resolve().is_relative_to(base):
         return 0
     try:
         hits = find(prompt, "8", quiet=True)
