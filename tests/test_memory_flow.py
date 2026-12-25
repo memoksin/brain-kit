@@ -99,7 +99,7 @@ class MemoryFlow(unittest.TestCase):
 
     def test_startup_marks_only_printed_claims_and_keeps_corrections(self):
         page = self.root / "wiki/atlas.md"
-        page.write_text("- Model results v1. (raw/a.md)\n" + "ş" * 800 + "\n- Model results v2.\n")
+        page.write_text("- Model results v1. (raw/a.md)\n" + "ş" * 800 + "\n- Model results v2.\n", encoding="utf-8")
         start = self.hook("brief", self.repo, source="startup")
         self.assertIn("v1", start)
         self.assertNotIn("v2", start)

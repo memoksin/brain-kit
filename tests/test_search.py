@@ -47,6 +47,7 @@ class Search(unittest.TestCase):
         env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["radio", "studio"]))
         query = "Turkish local TTS"
         focused = run("find", query, root=self.root, env=env)
+        self.assertEqual(self.calls()[-1]["argv"], ["query", query, "-n", "40", "--files", "--no-rerank"])
         self.assertEqual(focused.stdout.splitlines(), ["- [[radio]]: speech synthesis", "- [[studio]]: TTS samples"])
         self.assertEqual(len(run("find", "--all", query, root=self.root, env=env).stdout.splitlines()), 12)
         self.assertEqual(len(run("find", "stores", root=self.root, env=env).stdout.splitlines()), 8)
@@ -73,7 +74,8 @@ class Search(unittest.TestCase):
             + "- [[server]]: cloud infrastructure\n")
         env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["server"]))
         result = run("find", "cloud", root=self.root, env=env)
-        self.assertIn("[[server]]", result.stdout)
+        expected = [f"- [[{key}]]: cloudburst detection" for key in names[:7]]
+        self.assertEqual(result.stdout.splitlines(), expected + ["- [[server]]: cloud infrastructure"])
 
     def test_find_takes_count(self):
         run("find", "x", "5", root=self.root, env=self.env)
