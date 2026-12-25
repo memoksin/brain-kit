@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 702 160" width="702" height="160" fill="currentColor" role="img">
+  <title>Brain Kit — 04e-flow lockup</title>
+  <g transform="scale(5)"><path d="M14.4 6C14.4 .3 6 .3 5.2 7C1.5 8 0 12 1.6 15.5C-1 19 1 24.5 5.2 25.2C6 32 14.4 32 14.4 26C14.4 23 7.5 24 7.5 18C7.5 11 20.5 16 20.5 12C20.5 9.5 14.4 11.5 14.4 6Z"/><path transform="translate(32 32) scale(-1)" d="M14.4 6C14.4 .3 6 .3 5.2 7C1.5 8 0 12 1.6 15.5C-1 19 1 24.5 5.2 25.2C6 32 14.4 32 14.4 26C14.4 23 7.5 24 7.5 18C7.5 11 20.5 16 20.5 12C20.5 9.5 14.4 11.5 14.4 6Z"/></g>
+  <g transform="translate(195 31)" fill-rule="evenodd">
+    <path transform="translate(0 0)" d="M0 0H39C57 0 68 9 68 25C68 35 63 43 54 46.5C65 49 72 58 72 71C72 89 59 100 39 100H0ZM18 15V40H37C45 40 50 35.5 50 27.5S45 15 36 15ZM18 54.5V85H38C48 85 54 79.5 54 69.5C54 60.5 48 54.5 37 54.5Z"/>
+    <path transform="translate(83 0)" d="M0 27H17V41C21 31 29 25 41 26V43C26 42 17.5 48 17.5 64V100H0Z"/>
+    <path transform="translate(127 0)" d="M3 49C4 34 16 25.5 35 25.5C55 25.5 65 35 65 52V100H48V90C43 98 35 101.5 24 101.5C9 101.5 0 93 0 80C0 67 8 60 26 57.5L47.5 54.5V52C47.5 43.5 43 39 34 39C26 39 21 42.5 20 49ZM47.5 66L30 68.5C21 70 17.5 73 17.5 79C17.5 85 22 88 29 88C40 88 47.5 81 47.5 71Z"/>
+    <path transform="translate(204 0)" d="M1.5 27H19V100H1.5ZM0 6A10.25 10.25 0 1 0 20.5 6A10.25 10.25 0 1 0 0 6Z"/>
+    <path transform="translate(237 0)" d="M0 27H17V37C22 29 30 25.5 40 25.5C56 25.5 66 36 66 54V100H48.5V57C48.5 46.5 43.5 41 34 41C24 41 17.5 48 17.5 59V100H0Z"/>
+    <path transform="translate(345 0)" d="M0 0H18V46L58 0H80L42 43L82 100H60L30 56L18 69V100H0Z"/>
+    <path transform="translate(432 0)" d="M1.5 27H19V100H1.5ZM0 6A10.25 10.25 0 1 0 20.5 6A10.25 10.25 0 1 0 0 6Z"/>
+    <path transform="translate(461 0)" d="M12 7H29.5V27H46V41H29.5V76C29.5 84 33 86 40 86H46V100C43 100.5 39.5 101 35 101C19 101 12 94 12 79V41H0V27H12Z"/>
+  </g>
+</svg>

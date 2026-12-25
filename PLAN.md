@@ -95,4 +95,13 @@ Status 2026-12-06: phases 1-4 done (87 tests, green on macOS + Windows CI; real 
 
 ## Releases
 
-Users update only when `plugin.json` `version` changes (Memo, 2026-12-06: releases, not every commit). Work on main as usual; `tools/release.py patch|minor|major` runs the full suite, bumps the version, tags `vX.Y.Z` and pushes. Setup turns on marketplace auto-update, so a release reaches every user at their next session.
+Use regular `0.x` releases during beta. Reserve `1.0.0` for the first stable release.
+Keep both plugin manifests at the same version. Setup enables automatic updates
+when the Brain Kit marketplace entry is present in Claude Code settings.
+
+For 0.4.1 both manifests already contain the release version. After approval,
+run the full suite on the exact commit going to main and tag that commit
+`v0.4.1` for a regular release. Do not bump it again.
+
+For future releases starting from an unbumped main, `tools/release.py patch|minor|major`
+runs the full suite, bumps both manifests, commits, tags and pushes.

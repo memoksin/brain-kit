@@ -9,11 +9,12 @@ disable-model-invocation: true
 You do the asking; a script does the rest. Be friendly and short. Never make the user type commands you can run.
 
 Before changing anything, explain that setup enables automatic background processing.
-The first job can scan seven days of supported local histories across projects.
+The first job can scan up to seven days of supported local histories across projects.
 Agent choices and context_roots do not limit that scan. Session text, notes and wiki
 content may reach selected providers and fallbacks, using plan quota or paid API credit.
 Hook output reaches the active agent. Masking can miss secrets. Ask for explicit consent
-to proceed. If declined, stop before setup. Never request credentials in chat.
+for automatic processing before running setup. If declined, stop before setup.
+Never request credentials in chat.
 
 1. **Check tools.** Check Python 3.10+, Git and a POSIX shell. Check qmd for search
    (it can download models) and gh only for optional backup. Ask before installing anything.
@@ -31,5 +32,5 @@ to proceed. If declined, stop before setup. Never request credentials in chat.
    - GitHub backup: "Upload tracked history, including notes and settings, to a private GitHub repository as <user>/brain?" Yes / No.
 3. **Write** the answers to a private temporary JSON file outside the repo: `{"name":"Sam","language":"en","folder":"~/brain","agents":[{"name":"codex","plan":"plus"}],"subscriptions":[],"llm":["codex"],"analytics":false,"statusline":false}` (`llm` lists `api`, `claude` and/or `codex`; `statusline` is false without Claude) and run `<base>/../../bin/run setup --answers <file>`. Use a short language code such as en. Remove the temporary answers afterwards. Stop on failure. Show the summary.
 4. **GitHub backup** (if yes): Review tracked files and history with the user. Exclude secrets, .state, .patches and .qmd. Only push after explicit approval of the repository and contents. Run `gh auth status` (if not logged in, run `gh auth login` with the user), then `gh repo create brain --private --source <folder> --push`. Never make it public.
-5. **Updates.** Setup enables automatic updates if the Claude marketplace entry is present. A tag stays pinned. Follow the README for channel changes. Never approve hook trust or add duplicate hooks for the user.
+5. **Updates.** Setup enables automatic updates if the Claude marketplace entry is present. Use the README for normal updates and rollback to a previous release. Never approve hook trust or add duplicate hooks for the user.
 6. **Finish.** Run `brain doctor` and `brain gate --dry-run`. Use the installed shim under ~/.local/bin if PATH needs updating. Explain the decision and point to the clip and status skills. No manual nightly run is needed.

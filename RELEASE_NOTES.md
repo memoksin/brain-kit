@@ -1,8 +1,8 @@
-# Brain Kit 0.4.1 · Public beta 1
+# Brain Kit 0.4.1
 
-Keep project decisions in a Markdown wiki shared by Claude Code and Codex.
-This is an opt-in preview. Use the [pinned quickstart](https://github.com/memoksin/brain-kit/blob/v0.4.1-beta.1/README.md#quickstart--opt-in-public-beta)
-for `v0.4.1-beta.1`. Both clients display `0.4.1`. The default channel stays on the previous release.
+Brain Kit uses regular 0.x releases for the beta period. Version 1.0.0
+will mark the first stable release. See the [quick start](https://github.com/memoksin/brain-kit/blob/v0.4.1/README.md#quick-start)
+or [update and rollback instructions](https://github.com/memoksin/brain-kit/blob/v0.4.1/README.md#upgrade-pause-or-roll-back).
 
 ## Changes since v0.4.0
 
@@ -20,12 +20,14 @@ for `v0.4.1-beta.1`. Both clients display `0.4.1`. The default channel stays on 
 
 ## Before enabling hooks
 
-The first job can process up to seven days of local history across projects.
-Project recall settings do not restrict this scan. Selected providers can
-receive session text, notes and wiki content. Usage advice can also send
-plan and usage summaries. Earlier setup text described this incorrectly.
+After you opt in during setup, the first job can process up to seven days
+of local history across projects. Project recall settings do not restrict
+this scan. Selected providers can receive session text, notes and wiki
+content. Usage advice can also send plan and usage summaries. Earlier
+documentation incorrectly described usage advice as local only.
 Review `brain.json`, including `llm` and `analytics`. Back up your private data.
-If the history cannot be shared, use the offline example only.
+Existing setups can run automatically without asking again. If the history
+cannot be shared, leave hooks disabled and use the offline example only.
 
 Feedback on a missed decision, an unwanted repeat or a setup issue is welcome.
 Please share a synthetic example and the client version. Keep real session
