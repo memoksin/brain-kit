@@ -69,8 +69,11 @@ status line command. Treat a restored folder as executable code.
 
 ## Check your setup
 
-Add `~/.local/bin` to PATH if prompted. Run `brain doctor` (silent when clean)
-and `brain gate --dry-run` (prints a decision without launching a job).
+Add `~/.local/bin` to PATH if prompted. Run `brain doctor` to check the wiki.
+On a fresh setup, `Orphan page: 1 (me)` means no other page links to your
+profile yet. Setup can still succeed with this warning.
+
+Run `brain gate --dry-run` to see whether a job would start without launching it.
 `brain nightly --dry-run` scans history and can write local staging files.
 It does not call a model or disable future automatic jobs.
 
