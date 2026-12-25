@@ -63,14 +63,22 @@ class CodexHooks(unittest.TestCase):
 
     def test_damaged_pointer_cannot_start_jobs_or_break_prompt_hooks(self):
         payload = json.dumps({"cwd": str(self.root), "prompt": "what is the local search policy?"})
+        path = self.home / ".brain-kit.json"
+        log = Path(self.env["FAKE_QMD_LOG"])
         for pointer in ({}, {"root": "."}, {"root": str(self.root / "missing")}):
-            (self.home / ".brain-kit.json").write_text(json.dumps(pointer), encoding="utf-8")
+            path.write_text(json.dumps(pointer), encoding="utf-8")
             with self.subTest(pointer=pointer):
                 for args in (("qmd-hook",), ("qmd-hook", "--codex"), ("gate", "--dry-run")):
-                    r = run(*args, env=self.env, stdin=payload)
-                    self.assertEqual(r.returncode, 0, r.stderr)
-                    self.assertNotIn("start ", r.stdout)
+                    # Run in a searchable wiki so "." would return a hit if accepted.
+                    r = run(*args, root=self.root, env=self.env, stdin=payload)
+                    self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
+                    self.assertFalse(log.exists())
+        path.write_text(json.dumps({"root": str(self.root)}), encoding="utf-8")
+        for args in ((), ("--codex",)):
+            r = run("qmd-hook", *args, root=self.root, env=self.env, stdin=payload)
+            self.assertIn("[[qmd]]", r.stdout, r.stderr)
+        self.assertTrue(log.exists())
 
     def test_prompt_hook_ignores_invalid_config_for_both_clients(self):
         (self.root / "brain.json").write_text("[]", encoding="utf-8")

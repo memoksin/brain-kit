@@ -51,10 +51,18 @@ class Search(unittest.TestCase):
         self.assertEqual(focused.stdout.splitlines(), ["- [[radio]]: speech synthesis", "- [[studio]]: TTS samples"])
         self.assertEqual(len(run("find", "--all", query, root=self.root, env=env).stdout.splitlines()), 12)
         self.assertEqual(len(run("find", "stores", root=self.root, env=env).stdout.splitlines()), 8)
-        self.assertFalse(run("find", "unknown", root=self.root, env=env).stdout)
+        missing = run("find", "unknown", root=self.root, env=env)
+        self.assertEqual((missing.returncode, missing.stdout), (0, ""))
+        self.assertIn("brain find --all", missing.stderr)
         calls = self.calls()
         self.assertNotEqual(run("find", "  ", root=self.root, env=env).returncode, 0)
         self.assertEqual(self.calls(), calls)
+
+    def test_find_distinguishes_search_failure_from_no_match(self):
+        failed = run("find", "local search tool", root=self.root, env=dict(self.env, FAKE_QMD_FAIL="1"))
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("qmd search failed", failed.stderr)
+        self.assertNotIn("No focused matches", failed.stderr)
 
     def test_common_hits_do_not_crowd_out_a_specific_late_hit(self):
         names = [f"gpu-{i}" for i in range(10)]

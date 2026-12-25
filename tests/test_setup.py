@@ -64,10 +64,11 @@ class Setup(unittest.TestCase):
         shim = self.home / ".local/bin" / ("brain.cmd" if os.name == "nt" else "brain")
         self.assertTrue(shim.is_file())
         (self.folder / "inbox/dump.md").write_text("", encoding="utf-8")
-        env = {**os.environ, **self.env}
-        env.pop("PYTHONPATH", None)
+        (self.home / "sitecustomize.py").write_text("from pathlib import Path\nPath('startup-marker').touch()\n", encoding="utf-8")
+        env = {**os.environ, **self.env, "PYTHONPATH": str(self.home)}
         r = subprocess.run([str(shim), "clip", "shim", "works"], capture_output=True, text=True, env=env, cwd=str(self.home))
         self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.home / "startup-marker").exists())
         self.assertIn("shim works", (self.folder / "inbox/dump.md").read_text(encoding="utf-8"))
 
     def test_git_repo_with_first_commit(self):

@@ -108,9 +108,9 @@ class MemoryFlow(unittest.TestCase):
         out = ask()
         self.assertIn("v2", out)
         self.assertNotIn("v1", out)
-        page.write_text("- Model results v1. (raw/a.md)\n- Model results v3.\n")
+        page.write_text("- Model results v1. (raw/a.md)\n- Model results v3.\n  Only for clean inputs.\n", encoding="utf-8")
         out = ask()
-        self.assertIn("v3", out)
+        self.assertIn("v3. Only for clean inputs.", out)
         self.assertNotIn("v1", out)
         self.assertEqual(ask(), "")
 
