@@ -119,7 +119,8 @@ class MemoryFlow(unittest.TestCase):
         def shown(**start):
             brief = self.hook("brief", self.repo, **start) if start else ""
             return (brief + self.hook("qmd-hook", self.repo, prompt="Devam")).count("test samples")
-        self.assertEqual([shown(source="startup"), shown(), shown(source="compact"), shown()], [1, 0, 1, 0])
+        counts = [shown(source="startup"), shown(), shown(source="resume"), shown(source="compact"), shown()]
+        self.assertEqual(counts, [1, 0, 0, 1, 0])
 
     def test_external_folder_does_not_get_wiki(self):
         outside = self.root.parent / "outside" / "atlas"

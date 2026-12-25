@@ -2,6 +2,9 @@
 import json
 import unittest
 from pathlib import Path
+from unittest import mock
+
+from brainkit import gate
 
 from helpers import KIT, run, temp_root
 
@@ -74,6 +77,9 @@ class CodexHooks(unittest.TestCase):
                     self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
                     self.assertFalse(log.exists())
+                with mock.patch.dict("os.environ", self.env), mock.patch.object(gate, "launch") as launch:
+                    self.assertEqual(gate.main([]), 0)
+                    launch.assert_not_called()
         path.write_text(json.dumps({"root": str(self.root)}), encoding="utf-8")
         for args in ((), ("--codex",)):
             r = run("qmd-hook", *args, root=self.root, env=self.env, stdin=payload)

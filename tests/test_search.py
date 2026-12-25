@@ -47,7 +47,10 @@ class Search(unittest.TestCase):
         env = dict(self.env, FAKE_QMD_HITS=",".join(names + ["radio", "studio"]))
         query = "Turkish local TTS"
         focused = run("find", query, root=self.root, env=env)
-        self.assertEqual(self.calls()[-1]["argv"], ["query", query, "-n", "40", "--files", "--no-rerank"])
+        calls = self.calls()
+        self.assertEqual([c["argv"][0] for c in calls], ["update", "embed", "query"])
+        self.assertEqual(calls[-1]["argv"], ["query", query, "-n", "40", "--files", "--no-rerank"])
+        self.assertEqual(Path(calls[-1]["cwd"]).resolve(), self.root.resolve())
         self.assertEqual(focused.stdout.splitlines(), ["- [[radio]]: speech synthesis", "- [[studio]]: TTS samples"])
         self.assertEqual(len(run("find", "--all", query, root=self.root, env=env).stdout.splitlines()), 12)
         self.assertEqual(len(run("find", "stores", root=self.root, env=env).stdout.splitlines()), 8)
@@ -94,10 +97,11 @@ class Search(unittest.TestCase):
         return run("qmd-hook", root=self.root, env={**self.env, "FAKE_QMD_HITS": "qmd", **(extra or {})}, stdin=payload)
 
     def test_hook_adds_hits_for_a_real_prompt(self):
-        r = self.hook("how does the local search\nwork in my wiki")
+        r = self.hook("how does the local search\nwork in my wiki", extra={"FAKE_QMD_HITS": "zotero,qmd"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertTrue(r.stdout.startswith("qmd pages near this prompt"), r.stdout)
         self.assertIn("- [[qmd]]: local Markdown search", r.stdout)
+        self.assertNotIn("[[zotero]]", r.stdout)
         self.assertIn("brain find", r.stdout)
         q = [c for c in self.calls() if c["argv"][0] == "query"][0]["argv"]
         self.assertEqual(q[1], "how does the local search work in my wiki", "newlines become spaces")
